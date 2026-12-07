@@ -46,6 +46,7 @@ data class GameState(
     val jobPerformance: Int = 65,
     val salary: Double = 0.0,
     val yearsInCareer: Int = 0,
+    val totalYearsWorked: Int = 0,
     val sideHustleId: String? = null,
     val isRetired: Boolean = false,
     // Crime & Justice
@@ -120,6 +121,7 @@ data class GameState(
     val inJail: Boolean get() = jailYearsLeft > 0
     val inSyndicate: Boolean get() = syndicateId != null
     val isRoyal: Boolean get() = royalRank >= 0
+    val isHomeless: Boolean get() = statuses.contains("homeless")
     val hasPartner: Boolean get() = relationships.any { it.isAlive && (it.role == "partner" || it.role == "spouse") }
     val isMarried: Boolean get() = relationships.any { it.isAlive && it.role == "spouse" }
     val livingChildren: List<NpcPerson> get() = relationships.filter { it.isAlive && it.role == "child" }

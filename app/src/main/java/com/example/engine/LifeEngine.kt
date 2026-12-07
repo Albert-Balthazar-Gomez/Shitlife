@@ -222,12 +222,15 @@ class LifeEngine(val data: ShitLifeData) {
         var yearLivingCost = 0.0
         var yearChildCost = 0.0
 
-        // 3. Allowance during youth (scaled by country cost of living)
-        if (state.age in 6..17 && !state.inJail) {
+        // 3. Modest allowance during ages 10-17 only if a parent is alive
+        val hasLivingParent = state.relationships.any { (it.role == "mother" || it.role == "father") && it.isAlive }
+        if (state.age in 10..17 && !state.inJail && hasLivingParent) {
             val tier = data.meta.wealthTiers.firstOrNull { it.id == state.wealthTierId }
-            val allowance = (tier?.allowance ?: 12.0) * 12.0 * country.costOfLiving
-            yearGrossIncome += allowance
-            state = state.copy(money = state.money + allowance, totalMoneyEarned = state.totalMoneyEarned + allowance)
+            val allowance = (tier?.allowance ?: 0.0) * 12.0 * country.costOfLiving
+            if (allowance > 0.0) {
+                yearGrossIncome += allowance
+                state = state.copy(money = state.money + allowance, totalMoneyEarned = state.totalMoneyEarned + allowance)
+            }
         }
 
         // 4. Education progression
@@ -352,21 +355,99 @@ class LifeEngine(val data: ShitLifeData) {
         yearRentalIncome += rentalIncome
         yearGrossIncome += rentalIncome
 
-        // 7b. Hard-Earned Nation-Specific Annual Cost of Living & Child Upkeep (Ages 18+, not in jail)
+        // 7b. Eviction, Foreclosure, Nation Cost of Living & Homelessness (Ages 18+, not in jail)
         if (state.age >= 18 && !state.inJail) {
+            // Evict if behind on apartment lease
+            if (state.rentedAssetId != null && state.money < 0.0) {
+                state = state.copy(
+                    rentedAssetId = null,
+                    happiness = (state.happiness - 10).coerceAtLeast(0),
+                    stress = (state.stress + 12).coerceAtMost(100)
+                )
+                logs += LifeLogEntry(state.age, "Evicted!", "You couldn't pay rent and your landlord locked you out.", "money")
+            }
+            // Foreclose mortgaged home if deeply negative
+            if (state.money < -localPrice(12000.0, country) && state.ownedAssets.any { it.category == "Real Estate" && it.mortgageRemaining > 0.0 }) {
+                val seized = state.ownedAssets.first { it.category == "Real Estate" && it.mortgageRemaining > 0.0 }
+                state = state.copy(
+                    ownedAssets = state.ownedAssets.filterNot { it.instanceId == seized.instanceId },
+                    happiness = (state.happiness - 15).coerceAtLeast(0),
+                    stress = (state.stress + 15).coerceAtMost(100)
+                )
+                logs += LifeLogEntry(state.age, "Home Foreclosed", "The bank repossessed ${seized.name} due to unpaid debt.", "money")
+            }
+
             val ownsPaidHome = state.ownedAssets.any { it.category == "Real Estate" && it.mortgageRemaining <= 0.0 }
             val ownsAnyHome = state.ownedAssets.any { it.category == "Real Estate" }
-            val shelterMultiplier = when {
-                ownsPaidHome -> 0.52 // food, utilities, transport, basics (no rent/mortgage)
-                ownsAnyHome -> 0.60  // paying mortgage separately
-                state.rentedAssetId != null -> 0.60 // paying lease rent separately
-                else -> 1.0          // full local rent + groceries + utilities + transport
-            }
-            yearLivingCost = country.monthlyLivingCostUsd * 12.0 * shelterMultiplier
+            val hasLease = state.rentedAssetId != null
+            val livingWithParentsAsStudent = state.age <= 22 && state.currentEducationId != null && hasLivingParent
             val minorKids = state.livingChildren.count { it.age < 18 }
-            yearChildCost = minorKids * country.childCostYearlyUsd
-            val totalMandatoryExpenses = yearLivingCost + yearChildCost
-            state = state.copy(money = state.money - totalMandatoryExpenses)
+            val canAffordShelter = ownsAnyHome || hasLease || livingWithParentsAsStudent ||
+                state.money >= country.monthlyLivingCostUsd * 2.5 ||
+                yearGrossIncome >= country.monthlyLivingCostUsd * 6.0
+
+            if (!canAffordShelter) {
+                // Homeless & dead broke: no magical passive net worth growth; sleeping rough drains health & mood
+                val wasHomeless = state.isHomeless
+                val streetCost = if (state.money > 0.0) {
+                    state.money.coerceAtMost(country.monthlyLivingCostUsd * 2.0)
+                } else {
+                    country.monthlyLivingCostUsd * 0.65
+                }
+                yearLivingCost = streetCost
+                yearChildCost = minorKids * country.childCostYearlyUsd * 0.35
+                val debtFloor = -localPrice(5000.0, country)
+                val nextCash = (state.money - yearLivingCost - yearChildCost).coerceAtLeast(debtFloor)
+                state = state.copy(
+                    money = nextCash,
+                    statuses = (state.statuses + "homeless").distinct(),
+                    health = (state.health - 4).coerceAtLeast(1),
+                    happiness = (state.happiness - 6).coerceAtLeast(0),
+                    looks = (state.looks - 3).coerceAtLeast(0),
+                    stress = (state.stress + 5).coerceAtMost(100)
+                )
+                if (!wasHomeless) {
+                    logs += LifeLogEntry(
+                        state.age,
+                        "Homeless & Dead Broke",
+                        "Without work or savings to pay rent, you ended up on the streets. Find a job or work local shifts to get back on your feet.",
+                        "money"
+                    )
+                }
+            } else {
+                val wasHomeless = state.isHomeless
+                val lowWageFrugal = (state.currentCareerId != null || state.sideHustleId != null) &&
+                    yearGrossIncome > 0.0 &&
+                    yearGrossIncome < country.monthlyLivingCostUsd * 14.0
+                val shelterMultiplier = when {
+                    ownsPaidHome -> 0.48
+                    ownsAnyHome || hasLease -> 0.55
+                    livingWithParentsAsStudent -> 0.25
+                    lowWageFrugal -> 0.68
+                    else -> 0.88
+                }
+                yearLivingCost = country.monthlyLivingCostUsd * 12.0 * shelterMultiplier
+                yearChildCost = minorKids * country.childCostYearlyUsd
+                val nextCash = state.money - yearLivingCost - yearChildCost
+                val fellHomeless = !ownsAnyHome && !hasLease && !livingWithParentsAsStudent &&
+                    yearGrossIncome <= 0.0 && nextCash <= 0.0
+                val nextStatuses = if (fellHomeless) {
+                    (state.statuses + "homeless").distinct()
+                } else {
+                    state.statuses - "homeless"
+                }
+                state = state.copy(money = nextCash, statuses = nextStatuses)
+                if (wasHomeless && !fellHomeless) {
+                    logs += LifeLogEntry(state.age, "Off the Streets!", "You earned enough to finally afford a roof over your head again.", "life")
+                } else if (!wasHomeless && fellHomeless) {
+                    logs += LifeLogEntry(
+                        state.age,
+                        "Homeless & Dead Broke",
+                        "Living costs wiped out your cash with no income coming in. You're now homeless.",
+                        "money"
+                    )
+                }
+            }
         }
 
         // 8. Social media & Spicy Creator realistic passive revenue/growth
@@ -761,16 +842,20 @@ class LifeEngine(val data: ShitLifeData) {
                 state = state.copy(
                     money = state.money + sidePay,
                     totalMoneyEarned = state.totalMoneyEarned + sidePay,
+                    totalYearsWorked = if (state.currentCareerId == null) state.totalYearsWorked + 1 else state.totalYearsWorked,
                     stress = (state.stress + 4).coerceAtMost(100)
                 )
             }
         }
 
-        // Retirement pension (scaled realistically by nation)
+        // Retirement pension (only earned if you actually worked >= 10 years!)
         if (state.isRetired) {
-            val pension = 20000.0 * country.salaryScale
-            grossTotal += pension
-            state = state.copy(money = state.money + pension, totalMoneyEarned = state.totalMoneyEarned + pension)
+            if (state.totalYearsWorked >= 10) {
+                val workFactor = (state.totalYearsWorked.coerceAtMost(35) / 35.0)
+                val pension = 18000.0 * workFactor * country.salaryScale
+                grossTotal += pension
+                state = state.copy(money = state.money + pension, totalMoneyEarned = state.totalMoneyEarned + pension)
+            }
             return Triple(state, grossTotal, taxTotal)
         }
 
@@ -832,7 +917,8 @@ class LifeEngine(val data: ShitLifeData) {
             jobPerformance = nextPerf,
             careerRank = nextRank,
             salary = nextSalary,
-            yearsInCareer = years
+            yearsInCareer = years,
+            totalYearsWorked = state.totalYearsWorked + 1
         )
         return Triple(updated, grossTotal, taxTotal)
     }
@@ -1043,14 +1129,24 @@ class LifeEngine(val data: ShitLifeData) {
             if (rng.nextDouble() < deathProb) {
                 happiness = (happiness - 14).coerceAtLeast(0)
                 if (npc.role == "mother" || npc.role == "father" || npc.role == "grandparent") {
-                    val inheritance = (npc.wealth * rng.nextInt(90, 520)).toDouble() * country.costOfLiving
-                    cash += inheritance
-                    logs += LifeLogEntry(
-                        initial.age,
-                        "${npc.name} Passed Away",
-                        "Your ${npc.role} passed away at age $nextAge. You inherited ${formatMoney(inheritance, country)}.",
-                        "death"
-                    )
+                    if (npc.wealth >= 60 && npc.relationship >= 35) {
+                        val heirs = (initial.relationships.count { it.role == "sibling" && it.isAlive } + 1).coerceAtLeast(1)
+                        val inheritance = ((npc.wealth - 50) * rng.nextInt(45, 210)).toDouble() * country.costOfLiving / heirs
+                        cash += inheritance
+                        logs += LifeLogEntry(
+                            initial.age,
+                            "${npc.name} Passed Away",
+                            "Your ${npc.role} passed away at age $nextAge. After splitting with family, you inherited ${formatMoney(inheritance, country)}.",
+                            "death"
+                        )
+                    } else {
+                        logs += LifeLogEntry(
+                            initial.age,
+                            "${npc.name} Passed Away",
+                            "Your ${npc.role} passed away at age $nextAge. They left no estate behind.",
+                            "death"
+                        )
+                    }
                 } else {
                     logs += LifeLogEntry(initial.age, "${npc.name} Passed Away", "Your ${npc.role} died at age $nextAge.", "death")
                 }

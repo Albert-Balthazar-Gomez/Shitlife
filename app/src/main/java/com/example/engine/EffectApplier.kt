@@ -36,7 +36,13 @@ object EffectApplier {
         val newFame = clamp("fame", state.fame + effect.fame)
         val newStress = clamp("stress", state.stress + effect.stress)
         val newEnergy = clamp("energy", state.energy + effect.energy)
-        val newMoney = state.money + effect.money
+        val country = data.countries.firstOrNull { it.id == state.countryId }
+        val scaledMoney = when {
+            effect.money > 0.0 -> effect.money * (country?.salaryScale ?: 1.0)
+            effect.money < 0.0 -> effect.money * (country?.costOfLiving ?: 1.0)
+            else -> 0.0
+        }
+        val newMoney = state.money + scaledMoney
 
         if (effect.health != 0) deltas += StatDelta("health", "Health", newHealth - state.health)
         if (effect.happiness != 0) deltas += StatDelta("happiness", "Happiness", newHappiness - state.happiness)
@@ -46,7 +52,7 @@ object EffectApplier {
         if (effect.fame != 0) deltas += StatDelta("fame", "Fame", newFame - state.fame)
         if (effect.stress != 0) deltas += StatDelta("stress", "Stress", newStress - state.stress)
         if (effect.energy != 0) deltas += StatDelta("energy", "Energy", newEnergy - state.energy)
-        if (effect.money != 0.0) deltas += StatDelta("money", "Cash", effect.money.roundToInt(), effect.money)
+        if (scaledMoney != 0.0) deltas += StatDelta("money", "Cash", scaledMoney.roundToInt(), scaledMoney)
 
         // Grades & GPA adjustment
         val newGpa = if (effect.grades != 0 && state.currentEducationId != null) {
@@ -138,7 +144,7 @@ object EffectApplier {
             salary = 0.0
         }
 
-        val totalEarned = if (effect.money > 0) state.totalMoneyEarned + effect.money else state.totalMoneyEarned
+        val totalEarned = if (scaledMoney > 0) state.totalMoneyEarned + scaledMoney else state.totalMoneyEarned
 
         val nextState = state.copy(
             health = newHealth,

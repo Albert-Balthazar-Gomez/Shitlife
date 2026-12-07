@@ -396,4 +396,47 @@ class ShitLifeEngineTest {
         assertTrue(posted.spicySubscribers > 0)
         assertTrue(posted.money > launched.money)
     }
+
+    @Test
+    fun `unemployed character aging from 0 to 50 ends up homeless and dead broke without working`() {
+        val actions = LifeActionEngine(engine)
+        for (countryId in listOf("us", "in")) {
+            val draft = engine.randomizeDraft(2026L).copy(
+                countryId = countryId,
+                wealthTierId = "working",
+                startAsRoyal = false
+            )
+            var state = engine.createNewLife(draft)
+            repeat(50) {
+                if (!state.isAlive) return@repeat
+                val aged = engine.ageUp(state)
+                state = aged.state
+                for (ev in aged.events) {
+                    // Pick first non-job-granting choice (or choice 0) to simulate never working
+                    val idx = ev.choices.indexOfFirst { it.effects.jobChange == null }.takeIf { it >= 0 } ?: 0
+                    state = engine.resolveEventChoice(state, ev, idx).state
+                }
+                // Keep health alive in test if a rare disease hit so we verify full 0->50 economy
+                if (state.isAlive && state.health < 35) {
+                    state = state.copy(health = 60, activeDiseases = emptyList())
+                }
+            }
+            assertTrue("Expected age 50 in $countryId, got ${state.age}", state.age == 50)
+            assertTrue("Unemployed 50yo in $countryId should be homeless", state.isHomeless)
+            assertTrue(
+                "Unemployed 50yo in $countryId should be dead broke (net worth <= 0), got ${state.calculateNetWorth()}",
+                state.calculateNetWorth() <= 0.0
+            )
+        }
+
+        // Verify local shop shift pays modest cash and stops once exhausted
+        val shiftDef = data.activities.first { it.id == "side_hustle_gig" }
+        var worker = GameState(seed = 3030L, age = 22, money = 0.0, energy = 50, countryId = "us")
+        worker = actions.performActivity(worker, shiftDef).state
+        assertTrue("Shop shift should pay modest wages", worker.money in 50.0..150.0)
+        worker = actions.performActivity(worker, shiftDef).state
+        val beforeBlocked = worker.money
+        val blocked = actions.performActivity(worker, shiftDef)
+        assertEquals("Exhausted worker cannot spam shifts infinitely", beforeBlocked, blocked.state.money, 0.001)
+    }
 }

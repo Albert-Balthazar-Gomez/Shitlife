@@ -75,12 +75,15 @@ fun MainLifeScreen(
     val royalTitle = if (state.isRoyal) country.royalTitles.getOrElse(state.royalRank) { "Royal" } else null
     val subtitle = when {
         state.inJail -> "Inmate (${state.jailYearsLeft} yr left) • ${country.name} (${country.currency})"
+        state.isHomeless && currentJob == null -> "Homeless & Unemployed • ${country.name} (${country.currency})"
+        state.isHomeless && currentJob != null -> "Homeless • ${currentJob.name} • ${country.name}"
         royalTitle != null -> "$royalTitle of ${country.name} • ${country.currency}"
         currentOffice != null -> "${currentOffice.name} • ${country.name} (${country.currency})"
         state.ownedBusiness != null -> "CEO, ${state.ownedBusiness.name} • ${country.name}"
         currentJob != null -> "${currentJob.promotionPath.getOrElse(state.careerRank) { currentJob.name }} • ${country.name}"
         currentEdu != null -> "${currentEdu.name}${state.major?.let { " ($it)" } ?: ""} • ${country.name}"
         state.isRetired -> "Retired • ${country.name} (${country.currency})"
+        state.age >= 18 -> "Unemployed • ${country.name} (${country.currency})"
         else -> "${state.gender} • ${country.name} (${country.currency})"
     }
 
@@ -93,7 +96,7 @@ fun MainLifeScreen(
             // Identity & Net Worth Hero Card
             item {
                 ShitLifeCard(
-                    borderColor = if (state.inJail) HotCrimson else MaterialTheme.colorScheme.outline
+                    borderColor = if (state.inJail || state.isHomeless) HotCrimson else MaterialTheme.colorScheme.outline
                 ) {
                     Column(
                         modifier = Modifier
@@ -122,7 +125,7 @@ fun MainLifeScreen(
                                 Text(
                                     text = subtitle,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (state.inJail) HotCrimson else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (state.inJail || state.isHomeless) HotCrimson else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Surface(
@@ -177,22 +180,26 @@ fun MainLifeScreen(
                                 color = MaterialTheme.colorScheme.background
                             ) {
                                 Column(Modifier.padding(10.dp)) {
+                                    val netWorth = state.calculateNetWorth()
                                     Text("NET WORTH", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(
-                                        text = LifeEngine.formatMoney(state.calculateNetWorth(), country),
+                                        text = LifeEngine.formatMoney(netWorth, country),
                                         style = MaterialTheme.typography.titleLarge,
-                                        color = MintEmerald,
+                                        color = if (netWorth > 0.0) MintEmerald else HotCrimson,
                                         fontFamily = MonoFontFamily
                                     )
                                 }
                             }
                         }
-                        if (state.heat >= 25 || state.inSyndicate || state.spicyAccountActive || state.isRoyal || state.specialTalent != "None" || state.statuses.contains("pregnant") || state.partnerPregnant) {
+                        if (state.isHomeless || state.heat >= 25 || state.inSyndicate || state.spicyAccountActive || state.isRoyal || state.specialTalent != "None" || state.statuses.contains("pregnant") || state.partnerPregnant) {
                             Spacer(Modifier.height(10.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                if (state.isHomeless) {
+                                    MiniStatChip("HOUSING", "Homeless", HotCrimson, Modifier.weight(1f))
+                                }
                                 if (state.isRoyal) {
                                     MiniStatChip("RESPECT", "${state.royalRespect}%", CyberAmber, Modifier.weight(1f))
                                 }
@@ -209,7 +216,7 @@ fun MainLifeScreen(
                                 }
                                 if (state.statuses.contains("pregnant") || state.partnerPregnant) {
                                     MiniStatChip("EXPECTING", "Baby Due!", MintEmerald, Modifier.weight(1f))
-                                } else if (state.specialTalent != "None" && !state.isRoyal && !state.inSyndicate) {
+                                } else if (state.specialTalent != "None" && !state.isRoyal && !state.inSyndicate && !state.isHomeless) {
                                     MiniStatChip("TALENT", state.specialTalent, AcidLime, Modifier.weight(1f))
                                 }
                             }
@@ -249,6 +256,35 @@ fun MainLifeScreen(
                                     colors = ButtonDefaults.buttonColors(containerColor = HotCrimson),
                                     modifier = Modifier.weight(1f)
                                 ) { Text("Escape") }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Homeless & Dead Broke Alert
+            if (state.isHomeless && !state.inJail) {
+                item {
+                    ShitLifeCard(
+                        borderColor = HotCrimson,
+                        containerColor = MaterialTheme.colorScheme.errorContainer
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("HOMELESS & DEAD BROKE", style = MaterialTheme.typography.titleSmall, color = HotCrimson)
+                                Text(
+                                    "You have no roof and no savings. Sleeping rough drains Health & Happiness—apply for a job or work a local shop shift to earn cash.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            OutlinedButton(onClick = onOpenActivities) {
+                                Text("Work Shift")
                             }
                         }
                     }

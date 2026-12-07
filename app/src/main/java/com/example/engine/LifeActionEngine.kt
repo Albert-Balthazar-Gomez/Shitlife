@@ -250,16 +250,20 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
 
         when (interaction.type) {
             "ask_money" -> {
-                val success = npc.relationship >= 45 && rng.nextBoolean(0.60)
-                if (success) {
-                    val gift = (npc.wealth * rng.nextInt(3, 15)).toDouble().coerceAtLeast(25.0) * country.costOfLiving
-                    working = working.copy(money = working.money + gift, totalMoneyEarned = working.totalMoneyEarned + gift)
-                    deltas += StatDelta("money", "Cash", gift.roundToInt(), gift)
-                    msg = "${npc.name} wired you ${LifeEngine.formatMoney(gift, country)}."
+                if (npc.wealth < 25) {
+                    msg = "${npc.name} is broke too and has nothing to spare."
                 } else {
-                    msg = "${npc.name} told you to get a job."
+                    val success = npc.relationship >= 55 && rng.nextBoolean(0.45)
+                    if (success) {
+                        val gift = (npc.wealth * rng.nextInt(1, 4)).toDouble().coerceAtLeast(10.0) * country.costOfLiving
+                        working = working.copy(money = working.money + gift, totalMoneyEarned = working.totalMoneyEarned + gift)
+                        deltas += StatDelta("money", "Cash", gift.roundToInt(), gift)
+                        msg = "${npc.name} reluctantly handed you ${LifeEngine.formatMoney(gift, country)}."
+                    } else {
+                        msg = "${npc.name} told you to get a job."
+                    }
                 }
-                updatedRels[idx] = npc.copy(relationship = (npc.relationship + interaction.relationshipDelta).coerceIn(0, 100))
+                updatedRels[idx] = npc.copy(relationship = (npc.relationship - 14).coerceIn(0, 100))
             }
             "propose" -> {
                 if (npc.relationship >= 65 && rng.nextBoolean(0.82)) {
@@ -411,18 +415,39 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
             return ActionOutcome(state, "Not enough cash (${LifeEngine.formatMoney(effectiveCost, country)} required).")
         }
 
+        if (activity.id == "side_hustle_gig" && state.energy < 22) {
+            return ActionOutcome(state, "Too exhausted for another shop shift this year! Age up to recover energy.")
+        }
+        if (activity.id == "brand_deal" && (state.socialMediaFollowers < 10000 && state.fame < 25)) {
+            return ActionOutcome(state, "Need at least 10,000 followers or 25 Fame for brand sponsorships.")
+        }
+        if (activity.id == "brand_deal" && state.energy < 20) {
+            return ActionOutcome(state, "Too exhausted to shoot another sponsorship this year.")
+        }
+        if (activity.id == "heirloom_hunt") {
+            if (state.isHomeless) {
+                return ActionOutcome(state, "You are homeless — you don't have an attic to search!")
+            }
+            if (state.heirloomClaimedAge >= 0 && (state.age - state.heirloomClaimedAge) < 5) {
+                val wait = 5 - (state.age - state.heirloomClaimedAge)
+                return ActionOutcome(state, "Nothing left in the attic! Check again in $wait year(s).")
+            }
+        }
+
         val rng = SeededRng(state.seed, state.rngStep)
         var working = state.copy(money = state.money - effectiveCost, rngStep = rng.step)
-        val scaledEffects = if (activity.effects.money != 0.0) {
-            activity.effects.copy(money = activity.effects.money * country.salaryScale)
-        } else activity.effects
-        val res = EffectApplier.apply(working, scaledEffects, data)
+        val res = EffectApplier.apply(working, activity.effects, data)
         working = res.state
         val deltas = res.deltas.toMutableList()
         if (effectiveCost > 0) {
             deltas += StatDelta("money", "Cash", -effectiveCost.roundToInt(), -effectiveCost)
         }
-        var msg = "Completed: ${activity.name}."
+        var msg = if (activity.id == "side_hustle_gig") {
+            val earned = activity.effects.money * country.salaryScale
+            "Worked an exhausting local shop shift and earned ${LifeEngine.formatMoney(earned, country)}."
+        } else {
+            "Completed: ${activity.name}."
+        }
         var major = false
 
         when (activity.id) {
@@ -541,12 +566,10 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
                 major = viral
             }
             "brand_deal" -> {
-                if (working.socialMediaFollowers < 5000 && working.fame < 20) {
-                    return ActionOutcome(state, "Need at least 5,000 followers or 20 Fame for brand sponsorships.")
-                }
-                val bonus = (working.socialMediaFollowers * 0.06 * country.salaryScale).coerceAtMost(28000.0 * country.salaryScale)
+                val bonus = (working.socialMediaFollowers * 0.03 * country.salaryScale).coerceAtMost(14000.0 * country.salaryScale)
+                val base = activity.effects.money * country.salaryScale
                 working = working.copy(money = working.money + bonus, totalMoneyEarned = working.totalMoneyEarned + bonus)
-                msg = "Closed a brand deal for ${LifeEngine.formatMoney(scaledEffects.money + bonus, country)}!"
+                msg = "Closed a brand deal for ${LifeEngine.formatMoney(base + bonus, country)}!"
                 major = true
             }
             "organ_donor" -> {
@@ -611,9 +634,6 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
                 major = nextLevel == belts.size
             }
             "heirloom_hunt" -> {
-                if (working.heirloomClaimedAge == working.age) {
-                    return ActionOutcome(state, "You already searched the attic this year! Age up to hunt again.")
-                }
                 val picked = rng.pickWeighted(data.heirlooms) { it.weight }
                 if (picked != null) {
                     val heirloomItem = OwnedItem(
