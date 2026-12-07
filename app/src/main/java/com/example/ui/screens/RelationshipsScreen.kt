@@ -13,15 +13,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.data.model.CountryDef
 import com.example.data.model.GameState
 import com.example.data.model.NpcPerson
 import com.example.data.model.RelationshipInteractionDef
@@ -39,6 +44,7 @@ import com.example.data.model.ShitLifeData
 import com.example.engine.LifeEngine
 import com.example.ui.components.EmptyPlaceholder
 import com.example.ui.components.ShitLifeCard
+import com.example.ui.theme.CyberAmber
 import com.example.ui.theme.HotCrimson
 import com.example.ui.theme.MintEmerald
 import com.example.ui.theme.MonoFontFamily
@@ -50,7 +56,9 @@ fun RelationshipsScreen(
     data: ShitLifeData,
     state: GameState,
     onInteract: (String, RelationshipInteractionDef) -> Unit,
-    onMeetNew: (Boolean) -> Unit
+    onMeetNew: (Boolean) -> Unit,
+    onMakeLove: (String) -> Unit,
+    onOpenHookup: () -> Unit
 ) {
     var expandedNpcId by remember { mutableStateOf<String?>(null) }
     val country = data.countries.firstOrNull { it.id == state.countryId } ?: data.countries.first()
@@ -63,26 +71,41 @@ fun RelationshipsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = { onMeetNew(true) },
-                    enabled = state.age >= 14 && !state.hasPartner && !state.inJail,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("meet_partner_button")
-                ) {
-                    Icon(Icons.Default.Favorite, contentDescription = null)
-                    Text(" Date Someone")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { onMeetNew(true) },
+                        enabled = state.age >= 14 && !state.hasPartner && !state.inJail,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("meet_partner_button")
+                    ) {
+                        Icon(Icons.Default.Favorite, contentDescription = null)
+                        Text(" Date Someone")
+                    }
+                    OutlinedButton(
+                        onClick = { onMeetNew(false) },
+                        enabled = !state.inJail,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("make_friend_button")
+                    ) {
+                        Icon(Icons.Default.PersonAdd, contentDescription = null)
+                        Text(" Make Friend")
+                    }
                 }
-                OutlinedButton(
-                    onClick = { onMeetNew(false) },
-                    enabled = !state.inJail,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("make_friend_button")
-                ) {
-                    Icon(Icons.Default.PersonAdd, contentDescription = null)
-                    Text(" Make Friend")
+                if (state.age >= 18) {
+                    Button(
+                        onClick = onOpenHookup,
+                        enabled = !state.inJail,
+                        colors = ButtonDefaults.buttonColors(containerColor = VividViolet),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("relationships_hookup_button")
+                    ) {
+                        Icon(Icons.Default.Whatshot, contentDescription = null)
+                        Text(" Find a Hookup (Protected / Impregnate)")
+                    }
                 }
             }
         }
@@ -92,16 +115,18 @@ fun RelationshipsScreen(
                 EmptyPlaceholder(
                     icon = Icons.Default.PersonAdd,
                     title = "No Living Connections",
-                    subtitle = "Go meet new friends or swipe for a partner above."
+                    subtitle = "Go meet new friends, swipe for a partner, or find a hookup above."
                 )
             }
         }
 
         items(living, key = { it.id }) { npc ->
             val isExpanded = expandedNpcId == npc.id
+            val isPregnantPartner = state.partnerPregnant && state.pregnantPartnerId == npc.id
             NpcCard(
                 npc = npc,
                 expanded = isExpanded,
+                isPregnantPartner = isPregnantPartner,
                 interactions = data.relationships.filter { def ->
                     state.age >= def.minAge && (
                         def.targetRoles.contains("all") ||
@@ -109,9 +134,15 @@ fun RelationshipsScreen(
                             (npc.role == "mother" || npc.role == "father") && def.targetRoles.contains("parent")
                         )
                 },
-                currencySymbol = country.symbol,
+                country = country,
                 onToggleExpand = { expandedNpcId = if (isExpanded) null else npc.id },
-                onInteract = { def -> onInteract(npc.id, def) }
+                onInteract = { def ->
+                    if (def.type == "make_love") {
+                        onMakeLove(npc.id)
+                    } else {
+                        onInteract(npc.id, def)
+                    }
+                }
             )
         }
 
@@ -142,8 +173,9 @@ fun RelationshipsScreen(
 private fun NpcCard(
     npc: NpcPerson,
     expanded: Boolean,
+    isPregnantPartner: Boolean,
     interactions: List<RelationshipInteractionDef>,
-    currencySymbol: String,
+    country: CountryDef,
     onToggleExpand: () -> Unit,
     onInteract: (RelationshipInteractionDef) -> Unit
 ) {
@@ -164,10 +196,32 @@ private fun NpcCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(npc.name, style = MaterialTheme.typography.titleMedium)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(npc.name, style = MaterialTheme.typography.titleMedium)
+                        if (npc.isRoyal) {
+                            Surface(shape = RoundedCornerShape(6.dp), color = CyberAmber.copy(alpha = 0.18f)) {
+                                Text(
+                                    "ROYAL",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = CyberAmber,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        if (isPregnantPartner) {
+                            Surface(shape = RoundedCornerShape(6.dp), color = VividViolet.copy(alpha = 0.2f)) {
+                                Text(
+                                    "PREGNANT",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = VividViolet,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
                     Text(
-                        "${npc.role.replaceFirstChar { it.uppercase() }} • Age ${npc.age} • ${npc.gender}",
+                        "${npc.role.replaceFirstChar { it.uppercase() }} • Age ${npc.age} • ${npc.gender} • Looks ${npc.looks}%",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -195,11 +249,13 @@ private fun NpcCard(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     interactions.forEach { def ->
-                        val priceTag = if (def.cost > 0) " (${LifeEngine.formatMoney(def.cost, currencySymbol)})" else ""
+                        val localCost = LifeEngine.localPrice(def.cost, country)
+                        val priceTag = if (localCost > 0) " (${LifeEngine.formatMoney(localCost, country)})" else ""
                         FilterChip(
-                            selected = false,
+                            selected = def.type == "make_love",
                             onClick = { onInteract(def) },
-                            label = { Text("${def.label}$priceTag") }
+                            label = { Text("${def.label}$priceTag") },
+                            modifier = Modifier.testTag("npc_${npc.id}_${def.type}")
                         )
                     }
                 }

@@ -71,12 +71,17 @@ fun MainLifeScreen(
     val country = data.countries.firstOrNull { it.id == state.countryId } ?: data.countries.first()
     val currentJob = state.currentCareerId?.let { id -> data.careers.firstOrNull { it.id == id } }
     val currentEdu = state.currentEducationId?.let { id -> data.education.firstOrNull { it.id == id } }
+    val currentOffice = state.politicalOfficeId?.let { id -> data.politicalOffices.firstOrNull { it.id == id } }
+    val royalTitle = if (state.isRoyal) country.royalTitles.getOrElse(state.royalRank) { "Royal" } else null
     val subtitle = when {
-        state.inJail -> "Inmate (${state.jailYearsLeft} yr left) • ${country.name}"
+        state.inJail -> "Inmate (${state.jailYearsLeft} yr left) • ${country.name} (${country.currency})"
+        royalTitle != null -> "$royalTitle of ${country.name} • ${country.currency}"
+        currentOffice != null -> "${currentOffice.name} • ${country.name} (${country.currency})"
+        state.ownedBusiness != null -> "CEO, ${state.ownedBusiness.name} • ${country.name}"
         currentJob != null -> "${currentJob.promotionPath.getOrElse(state.careerRank) { currentJob.name }} • ${country.name}"
         currentEdu != null -> "${currentEdu.name}${state.major?.let { " ($it)" } ?: ""} • ${country.name}"
-        state.isRetired -> "Retired • ${country.name}"
-        else -> "${state.gender} • ${country.name}"
+        state.isRetired -> "Retired • ${country.name} (${country.currency})"
+        else -> "${state.gender} • ${country.name} (${country.currency})"
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -156,9 +161,9 @@ fun MainLifeScreen(
                                 color = MaterialTheme.colorScheme.background
                             ) {
                                 Column(Modifier.padding(10.dp)) {
-                                    Text("CASH", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("CASH (${country.currency})", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(
-                                        text = LifeEngine.formatMoney(state.money, country.symbol),
+                                        text = LifeEngine.formatMoney(state.money, country),
                                         style = MaterialTheme.typography.titleLarge,
                                         color = if (state.money >= 0) CyberAmber else HotCrimson,
                                         fontFamily = MonoFontFamily,
@@ -174,7 +179,7 @@ fun MainLifeScreen(
                                 Column(Modifier.padding(10.dp)) {
                                     Text("NET WORTH", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(
-                                        text = LifeEngine.formatMoney(state.calculateNetWorth(), country.symbol),
+                                        text = LifeEngine.formatMoney(state.calculateNetWorth(), country),
                                         style = MaterialTheme.typography.titleLarge,
                                         color = MintEmerald,
                                         fontFamily = MonoFontFamily
@@ -182,12 +187,15 @@ fun MainLifeScreen(
                                 }
                             }
                         }
-                        if (state.heat >= 25 || state.inSyndicate || state.spicyAccountActive) {
+                        if (state.heat >= 25 || state.inSyndicate || state.spicyAccountActive || state.isRoyal || state.specialTalent != "None" || state.statuses.contains("pregnant") || state.partnerPregnant) {
                             Spacer(Modifier.height(10.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                if (state.isRoyal) {
+                                    MiniStatChip("RESPECT", "${state.royalRespect}%", CyberAmber, Modifier.weight(1f))
+                                }
                                 if (state.heat >= 25) {
                                     MiniStatChip("HEAT", "${state.heat}%", HotCrimson, Modifier.weight(1f))
                                 }
@@ -198,6 +206,11 @@ fun MainLifeScreen(
                                 }
                                 if (state.spicyAccountActive) {
                                     MiniStatChip("SPICY SUBS", "${state.spicySubscribers}", VividViolet, Modifier.weight(1f))
+                                }
+                                if (state.statuses.contains("pregnant") || state.partnerPregnant) {
+                                    MiniStatChip("EXPECTING", "Baby Due!", MintEmerald, Modifier.weight(1f))
+                                } else if (state.specialTalent != "None" && !state.isRoyal && !state.inSyndicate) {
+                                    MiniStatChip("TALENT", state.specialTalent, AcidLime, Modifier.weight(1f))
                                 }
                             }
                         }

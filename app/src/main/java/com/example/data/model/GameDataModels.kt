@@ -29,7 +29,11 @@ data class ShitLifeData(
     @Json(name = "syndicate_missions") val syndicateMissions: List<SyndicateMissionDef> = emptyList(),
     @Json(name = "black_market") val blackMarket: List<BlackMarketItemDef> = emptyList(),
     @Json(name = "prison_gangs") val prisonGangs: List<PrisonGangDef> = emptyList(),
-    @Json(name = "after_dark_actions") val afterDarkActions: List<AfterDarkActionDef> = emptyList()
+    @Json(name = "after_dark_actions") val afterDarkActions: List<AfterDarkActionDef> = emptyList(),
+    @Json(name = "political_offices") val politicalOffices: List<PoliticalOfficeDef> = emptyList(),
+    val businesses: List<BusinessDef> = emptyList(),
+    val heirlooms: List<HeirloomDef> = emptyList(),
+    @Json(name = "fame_actions") val fameActions: List<FameActionDef> = emptyList()
 )
 
 @JsonClass(generateAdapter = true)
@@ -41,6 +45,7 @@ data class MetaConfig(
     val orientations: List<String> = emptyList(),
     val races: List<String> = emptyList(),
     @Json(name = "wealth_tiers") val wealthTiers: List<WealthTierDef> = emptyList(),
+    @Json(name = "special_talents") val specialTalents: List<String> = emptyList(),
     val religions: List<String> = emptyList(),
     @Json(name = "political_affiliations") val politicalAffiliations: List<String> = emptyList(),
     val majors: List<String> = emptyList(),
@@ -101,10 +106,16 @@ data class CountryDef(
     val name: String,
     val currency: String,
     val symbol: String = "$",
+    @Json(name = "fx_rate") val fxRate: Double = 1.0,
     @Json(name = "salary_scale") val salaryScale: Double = 1.0,
+    @Json(name = "cost_of_living") val costOfLiving: Double = 1.0,
+    @Json(name = "monthly_living_cost_usd") val monthlyLivingCostUsd: Double = 1800.0,
+    @Json(name = "child_cost_yearly_usd") val childCostYearlyUsd: Double = 4800.0,
     @Json(name = "tax_rate") val taxRate: Double = 0.22,
     @Json(name = "healthcare_cost") val healthcareCost: Double = 500.0,
     @Json(name = "college_cost") val collegeCost: Double = 8000.0,
+    val monarchy: Boolean = false,
+    @Json(name = "royal_titles") val royalTitles: List<String> = emptyList(),
     val laws: Map<String, Any> = emptyMap()
 )
 
@@ -346,6 +357,50 @@ data class AfterDarkActionDef(
     val effects: EffectSpec = EffectSpec(),
     @Json(name = "flavor_success") val flavorSuccess: String = "",
     @Json(name = "flavor_drama") val flavorDrama: String = ""
+)
+
+@JsonClass(generateAdapter = true)
+data class PoliticalOfficeDef(
+    val id: String,
+    val name: String,
+    val level: Int = 1,
+    @Json(name = "min_age") val minAge: Int = 22,
+    @Json(name = "min_education") val minEducation: Int = 3,
+    @Json(name = "campaign_cost") val campaignCost: Double = 5000.0,
+    @Json(name = "salary_usd") val salaryUsd: Double = 30000.0,
+    @Json(name = "term_years") val termYears: Int = 4
+)
+
+@JsonClass(generateAdapter = true)
+data class BusinessDef(
+    val id: String,
+    val name: String,
+    val sector: String = "Retail",
+    @Json(name = "startup_cost") val startupCost: Double = 35000.0,
+    @Json(name = "base_revenue") val baseRevenue: Double = 50000.0,
+    val margin: Double = 0.22,
+    val volatility: Double = 0.25,
+    @Json(name = "max_staff") val maxStaff: Int = 50
+)
+
+@JsonClass(generateAdapter = true)
+data class HeirloomDef(
+    val id: String,
+    val name: String,
+    val rarity: String = "Common",
+    val value: Double = 100.0,
+    val weight: Int = 10
+)
+
+@JsonClass(generateAdapter = true)
+data class FameActionDef(
+    val id: String,
+    val name: String,
+    @Json(name = "min_fame") val minFame: Int = 20,
+    val payout: Double = 2000.0,
+    @Json(name = "fame_gain") val fameGain: Int = 6,
+    @Json(name = "energy_cost") val energyCost: Int = 8,
+    @Json(name = "talent_bonus") val talentBonus: String = ""
 )
 
 object GameDataLoader {

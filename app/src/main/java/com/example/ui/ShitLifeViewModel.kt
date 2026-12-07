@@ -12,15 +12,19 @@ import com.example.data.model.ActivityDef
 import com.example.data.model.AfterDarkActionDef
 import com.example.data.model.AssetDef
 import com.example.data.model.BlackMarketItemDef
+import com.example.data.model.BusinessDef
 import com.example.data.model.CareerDef
 import com.example.data.model.CharacterDraft
 import com.example.data.model.CrimeDef
 import com.example.data.model.EducationDef
 import com.example.data.model.EventDef
+import com.example.data.model.FameActionDef
 import com.example.data.model.GameDataLoader
 import com.example.data.model.GameState
+import com.example.data.model.HookupCandidate
 import com.example.data.model.ItemDef
 import com.example.data.model.PetDef
+import com.example.data.model.PoliticalOfficeDef
 import com.example.data.model.PrisonGangDef
 import com.example.data.model.RelationshipInteractionDef
 import com.example.data.model.ShitLifeData
@@ -28,6 +32,7 @@ import com.example.data.model.StatDelta
 import com.example.data.model.SyndicateDef
 import com.example.data.model.SyndicateMissionDef
 import com.example.engine.ActionOutcome
+import com.example.engine.BitLifePremiumEngine
 import com.example.engine.LifeActionEngine
 import com.example.engine.LifeEngine
 import com.example.engine.UnderworldAndAfterDarkEngine
@@ -58,7 +63,11 @@ data class ShitLifeUiState(
     val pendingEvents: List<EventDef> = emptyList(),
     val floatingDeltas: List<FloatingDelta> = emptyList(),
     val bannerMessage: String? = null,
-    val hapticCounter: Int = 0
+    val hapticCounter: Int = 0,
+    val canTimeMachine: Boolean = false,
+    val pendingHookup: HookupCandidate? = null,
+    val makeLoveTargetNpcId: String? = null,
+    val showGodModeDialog: Boolean = false
 )
 
 class ShitLifeViewModel(application: Application) : AndroidViewModel(application) {
@@ -70,6 +79,8 @@ class ShitLifeViewModel(application: Application) : AndroidViewModel(application
     private var lifeEngine: LifeEngine? = null
     private var actionEngine: LifeActionEngine? = null
     private var underworldEngine: UnderworldAndAfterDarkEngine? = null
+    private var premiumEngine: BitLifePremiumEngine? = null
+    private val stateHistory = ArrayDeque<GameState>()
 
     private val _uiState = MutableStateFlow(ShitLifeUiState())
     val uiState: StateFlow<ShitLifeUiState> = _uiState.asStateFlow()
@@ -98,6 +109,7 @@ class ShitLifeViewModel(application: Application) : AndroidViewModel(application
                 lifeEngine = engine
                 actionEngine = LifeActionEngine(engine)
                 underworldEngine = UnderworldAndAfterDarkEngine(engine)
+                premiumEngine = BitLifePremiumEngine(engine)
 
                 val saved = withContext(Dispatchers.IO) { saveRepo.loadPrimarySave() }
                 val initialDraft = engine.randomizeDraft(Random.nextLong(10000L, 9999999L))
@@ -134,10 +146,15 @@ class ShitLifeViewModel(application: Application) : AndroidViewModel(application
         val engine = lifeEngine ?: return
         val draft = _uiState.value.draft ?: return
         val newState = engine.createNewLife(draft)
+        stateHistory.clear()
         _uiState.update {
             it.copy(
                 gameState = newState,
                 pendingEvents = emptyList(),
+                canTimeMachine = false,
+                pendingHookup = null,
+                makeLoveTargetNpcId = null,
+                showGodModeDialog = false,
                 bannerMessage = "Welcome to ShitLife, ${newState.fullName}!",
                 hapticCounter = it.hapticCounter + 1
             )
@@ -147,11 +164,16 @@ class ShitLifeViewModel(application: Application) : AndroidViewModel(application
 
     fun resetToCharacterCreation() {
         val engine = lifeEngine ?: return
+        stateHistory.clear()
         viewModelScope.launch(Dispatchers.IO) { saveRepo.clearPrimarySave() }
         _uiState.update {
             it.copy(
                 gameState = null,
                 pendingEvents = emptyList(),
+                canTimeMachine = false,
+                pendingHookup = null,
+                makeLoveTargetNpcId = null,
+                showGodModeDialog = false,
                 draft = engine.randomizeDraft(Random.nextLong(10000L, 9999999L)),
                 bannerMessage = null
             )
@@ -162,10 +184,12 @@ class ShitLifeViewModel(application: Application) : AndroidViewModel(application
         val engine = lifeEngine ?: return
         val dead = _uiState.value.gameState ?: return
         val heirState = engine.continueAsChild(dead, childId)
+        stateHistory.clear()
         _uiState.update {
             it.copy(
                 gameState = heirState,
                 pendingEvents = emptyList(),
+                canTimeMachine = false,
                 bannerMessage = "Continuing dynasty as ${heirState.fullName} (Gen ${heirState.generation})!",
                 hapticCounter = it.hapticCounter + 1
             )
@@ -173,12 +197,16 @@ class ShitLifeViewModel(application: Application) : AndroidViewModel(application
         persistState(heirState)
     }
 
-    // ---- Core Age-Up Loop ----
+    // ---- Core Age-Up Loop & Free Time Machine ----
 
     fun ageUp() {
         val engine = lifeEngine ?: return
         val current = _uiState.value.gameState ?: return
         if (!current.isAlive || _uiState.value.pendingEvents.isNotEmpty()) return
+
+        // Save snapshot for Free Time Machine (up to 10 years back)
+        stateHistory.addLast(current)
+        while (stateHistory.size > 10) stateHistory.removeFirst()
 
         val res = engine.ageUp(current, matureMode = settings.value.matureMode)
         val diedNow = current.isAlive && !res.state.isAlive
@@ -187,6 +215,7 @@ class ShitLifeViewModel(application: Application) : AndroidViewModel(application
             it.copy(
                 gameState = res.state,
                 pendingEvents = res.events,
+                canTimeMachine = stateHistory.isNotEmpty(),
                 hapticCounter = if (diedNow || res.events.isNotEmpty()) it.hapticCounter + 1 else it.hapticCounter,
                 bannerMessage = if (diedNow) "You died at age ${res.state.age}: ${res.state.deathCause}" else null
             )
@@ -200,6 +229,24 @@ class ShitLifeViewModel(application: Application) : AndroidViewModel(application
                 saveRepo.recordHallOfFame(res.state, countryName)
             }
         }
+    }
+
+    fun timeMachineRewind() {
+        if (stateHistory.isEmpty()) {
+            _uiState.update { it.copy(bannerMessage = "Time Machine needs at least 1 aged-up year to rewind.") }
+            return
+        }
+        val restored = stateHistory.removeLast()
+        _uiState.update {
+            it.copy(
+                gameState = restored,
+                pendingEvents = emptyList(),
+                canTimeMachine = stateHistory.isNotEmpty(),
+                bannerMessage = "TIME MACHINE (FREE): Rewound back to Age ${restored.age}!",
+                hapticCounter = it.hapticCounter + 1
+            )
+        }
+        persistState(restored)
     }
 
     fun resolveCurrentEvent(choiceIndex: Int) {
@@ -336,6 +383,81 @@ class ShitLifeViewModel(application: Application) : AndroidViewModel(application
     fun performAfterDarkAction(action: AfterDarkActionDef, useProtection: Boolean) =
         applyUnderworld { e, s -> e.performAfterDarkAction(s, action, useProtection) }
 
+    // ---- BitLife Free Premium, Intimacy & God Mode ----
+
+    private fun applyPremium(block: (BitLifePremiumEngine, GameState) -> ActionOutcome) {
+        val engine = premiumEngine ?: return
+        val current = _uiState.value.gameState ?: return
+        if (!current.isAlive) return
+        val outcome = block(engine, current)
+        _uiState.update {
+            it.copy(
+                gameState = outcome.state,
+                bannerMessage = outcome.message,
+                hapticCounter = if (outcome.majorHaptic) it.hapticCounter + 1 else it.hapticCounter
+            )
+        }
+        emitFloatingDeltas(outcome.deltas)
+        persistState(outcome.state)
+    }
+
+    fun openMakeLoveDialog(npcId: String) {
+        _uiState.update { it.copy(makeLoveTargetNpcId = npcId) }
+    }
+
+    fun dismissMakeLoveDialog() {
+        _uiState.update { it.copy(makeLoveTargetNpcId = null) }
+    }
+
+    fun confirmMakeLove(npcId: String, useProtection: Boolean) {
+        dismissMakeLoveDialog()
+        applyPremium { e, s -> e.makeLoveWithNpc(s, npcId, useProtection) }
+    }
+
+    fun openHookupSearch() {
+        val engine = premiumEngine ?: return
+        val current = _uiState.value.gameState ?: return
+        if (!current.isAlive || current.inJail) return
+        if (current.age < 18) {
+            _uiState.update { it.copy(bannerMessage = "Must be 18+ to use the Hookup Finder.") }
+            return
+        }
+        val (nextState, candidate) = engine.generateHookupCandidate(current)
+        _uiState.update { it.copy(gameState = nextState, pendingHookup = candidate) }
+        persistState(nextState)
+    }
+
+    fun dismissHookup() {
+        _uiState.update { it.copy(pendingHookup = null) }
+    }
+
+    fun resolveHookup(useProtection: Boolean) {
+        val candidate = _uiState.value.pendingHookup ?: return
+        dismissHookup()
+        applyPremium { e, s -> e.resolveHookup(s, candidate, useProtection) }
+    }
+
+    fun setShowGodModeDialog(show: Boolean) {
+        _uiState.update { it.copy(showGodModeDialog = show) }
+    }
+
+    fun godEditSelf(health: Int, happiness: Int, smarts: Int, looks: Int, karma: Int, fame: Int, specialTalent: String) {
+        setShowGodModeDialog(false)
+        applyPremium { e, s -> e.godEditSelf(s, health, happiness, smarts, looks, karma, fame, specialTalent) }
+    }
+
+    fun godEditNpc(npcId: String, relationship: Int, looks: Int, wealth: Int) {
+        applyPremium { e, s -> e.godEditNpc(s, npcId, relationship, looks, wealth) }
+    }
+
+    fun royalAction(action: String) = applyPremium { e, s -> e.royalAction(s, action) }
+    fun runForOffice(office: PoliticalOfficeDef) = applyPremium { e, s -> e.runForOffice(s, office) }
+    fun politicalAction(action: String) = applyPremium { e, s -> e.politicalAction(s, action) }
+    fun startBusiness(def: BusinessDef) = applyPremium { e, s -> e.startBusiness(s, def) }
+    fun manageBusiness(action: String) = applyPremium { e, s -> e.manageBusiness(s, action) }
+    fun landlordAction(instanceId: String, action: String) = applyPremium { e, s -> e.landlordAction(s, instanceId, action) }
+    fun performFameAction(action: FameActionDef) = applyPremium { e, s -> e.performFameAction(s, action) }
+
     // ---- Settings ----
 
     fun setDarkMode(enabled: Boolean) = viewModelScope.launch { settingsRepo.setDarkMode(enabled) }
@@ -352,11 +474,17 @@ class ShitLifeViewModel(application: Application) : AndroidViewModel(application
 
     private fun emitFloatingDeltas(deltas: List<StatDelta>) {
         if (deltas.isEmpty()) return
+        val country = _uiState.value.gameState?.let { lifeEngine?.countryFor(it.countryId) }
         val newItems = deltas.take(4).mapNotNull { d ->
             val text = if (d.statKey == "money") {
                 if (d.moneyDelta == 0.0) return@mapNotNull null
                 val sign = if (d.moneyDelta > 0) "+" else ""
-                "$sign${LifeEngine.formatMoney(d.moneyDelta)}"
+                val formatted = if (country != null) {
+                    LifeEngine.formatMoney(d.moneyDelta, country)
+                } else {
+                    LifeEngine.formatMoney(d.moneyDelta)
+                }
+                "$sign$formatted"
             } else {
                 if (d.delta == 0) return@mapNotNull null
                 val sign = if (d.delta > 0) "+" else ""

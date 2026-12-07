@@ -47,7 +47,7 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
         }
         val msg = when {
             scholarship -> "Full-ride scholarship! Enrolled in ${edu.name}${major?.let { " ($it)" } ?: ""}."
-            useLoan -> "Enrolled in ${edu.name} using student loans (${LifeEngine.formatMoney(tuition, country.symbol)}/yr)."
+            useLoan -> "Enrolled in ${edu.name} using student loans (${LifeEngine.formatMoney(tuition, country)}/yr)."
             else -> "Enrolled in ${edu.name}${major?.let { " studying $it" } ?: ""}!"
         }
         val next = state.copy(
@@ -142,7 +142,7 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
         }
 
         val title = career.promotionPath.firstOrNull() ?: career.name
-        val msg = "Hired as $title (${career.name}) at ${LifeEngine.formatMoney(baseSalary, country.symbol)}/yr!"
+        val msg = "Hired as $title (${career.name}) at ${LifeEngine.formatMoney(baseSalary, country)}/yr!"
         val next = state.copy(
             currentCareerId = career.id,
             careerRank = 0,
@@ -172,20 +172,20 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
         val rng = SeededRng(state.seed, state.rngStep)
         val country = lifeEngine.countryFor(state.countryId)
         val bossRel = state.relationships.firstOrNull { it.role == "boss" && it.isAlive }?.relationship ?: 55
-        val chance = ((state.jobPerformance + bossRel) / 220.0).coerceIn(0.15, 0.90)
+        val chance = ((state.jobPerformance + bossRel) / 235.0).coerceIn(0.12, 0.85)
 
         return if (rng.nextBoolean(chance)) {
             val nextRank = (state.careerRank + 1).coerceAtMost(career.promotionPath.lastIndex)
             val promoted = nextRank > state.careerRank
             val nextSalary = if (promoted) {
-                max(state.salary * 1.15, career.salaryCurve[nextRank] * country.salaryScale)
+                max(state.salary * 1.12, career.salaryCurve[nextRank] * country.salaryScale)
             } else {
-                state.salary * 1.10
+                state.salary * 1.07
             }
             val msg = if (promoted) {
-                "Promoted to ${career.promotionPath[nextRank]}! New salary: ${LifeEngine.formatMoney(nextSalary, country.symbol)}/yr."
+                "Promoted to ${career.promotionPath[nextRank]}! New salary: ${LifeEngine.formatMoney(nextSalary, country)}/yr."
             } else {
-                "Raise approved! New salary: ${LifeEngine.formatMoney(nextSalary, country.symbol)}/yr."
+                "Raise approved! New salary: ${LifeEngine.formatMoney(nextSalary, country)}/yr."
             }
             val next = state.copy(
                 careerRank = nextRank,
@@ -231,13 +231,14 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
         if (state.age < interaction.minAge) {
             return ActionOutcome(state, "You must be at least ${interaction.minAge} for ${interaction.label}.")
         }
-        if (state.money < interaction.cost) {
-            return ActionOutcome(state, "Not enough cash for ${interaction.label}.")
+        val country = lifeEngine.countryFor(state.countryId)
+        val localCost = LifeEngine.localPrice(interaction.cost, country)
+        if (state.money < localCost) {
+            return ActionOutcome(state, "Not enough cash (${LifeEngine.formatMoney(localCost, country)} required) for ${interaction.label}.")
         }
 
         val rng = SeededRng(state.seed, state.rngStep)
-        val country = lifeEngine.countryFor(state.countryId)
-        var working = state.copy(money = state.money - interaction.cost, rngStep = rng.step)
+        var working = state.copy(money = state.money - localCost, rngStep = rng.step)
         val res = EffectApplier.apply(working, interaction.effects, data)
         working = res.state
         val deltas = res.deltas.toMutableList()
@@ -249,12 +250,12 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
 
         when (interaction.type) {
             "ask_money" -> {
-                val success = npc.relationship >= 45 && rng.nextBoolean(0.65)
+                val success = npc.relationship >= 45 && rng.nextBoolean(0.60)
                 if (success) {
-                    val gift = (npc.wealth * rng.nextInt(4, 24)).toDouble().coerceAtLeast(50.0)
+                    val gift = (npc.wealth * rng.nextInt(3, 15)).toDouble().coerceAtLeast(25.0) * country.costOfLiving
                     working = working.copy(money = working.money + gift, totalMoneyEarned = working.totalMoneyEarned + gift)
                     deltas += StatDelta("money", "Cash", gift.roundToInt(), gift)
-                    msg = "${npc.name} wired you ${LifeEngine.formatMoney(gift, country.symbol)}."
+                    msg = "${npc.name} wired you ${LifeEngine.formatMoney(gift, country)}."
                 } else {
                     msg = "${npc.name} told you to get a job."
                 }
@@ -263,7 +264,14 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
             "propose" -> {
                 if (npc.relationship >= 65 && rng.nextBoolean(0.82)) {
                     updatedRels[idx] = npc.copy(role = "spouse", relationship = (npc.relationship + 20).coerceAtMost(100))
-                    msg = "They said YES! You and ${npc.name} got married!"
+                    val becameRoyal = npc.isRoyal && country.monarchy && !working.isRoyal
+                    if (becameRoyal) {
+                        val title = country.royalTitles.firstOrNull() ?: "Royal Consort"
+                        working = working.copy(royalRank = 0, royalRespect = 72, fame = (working.fame + 45).coerceAtMost(100))
+                        msg = "ROYAL WEDDING! You married ${npc.name} and became $title!"
+                    } else {
+                        msg = "They said YES! You and ${npc.name} got married!"
+                    }
                     major = true
                 } else {
                     updatedRels[idx] = npc.copy(relationship = (npc.relationship - 20).coerceAtLeast(0))
@@ -273,24 +281,32 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
                 }
             }
             "break_up" -> {
-                updatedRels.removeAt(idx)
+                updatedRels[idx] = npc.copy(role = "ex", relationship = (npc.relationship - 35).coerceAtLeast(5))
                 msg = "You broke up with ${npc.name}."
                 major = true
             }
             "divorce" -> {
                 val splitPenalty = (working.money * 0.25).coerceAtLeast(0.0)
                 working = working.copy(money = working.money - splitPenalty)
-                updatedRels.removeAt(idx)
-                msg = "Divorced ${npc.name}. Settlement cost ${LifeEngine.formatMoney(splitPenalty, country.symbol)}."
+                updatedRels[idx] = npc.copy(role = "ex", relationship = (npc.relationship - 45).coerceAtLeast(0))
+                msg = "Divorced ${npc.name}. Settlement cost ${LifeEngine.formatMoney(splitPenalty, country)}."
                 major = true
             }
             "have_child" -> {
-                if (working.statuses.contains("pregnant")) {
+                if (working.isSterilized) {
+                    return ActionOutcome(state, "You are sterilized! Reverse it in Activities -> Fertility Clinic first.")
+                }
+                if (working.statuses.contains("pregnant") || working.partnerPregnant) {
                     return ActionOutcome(state, "A baby is already on the way!")
                 }
-                working = working.copy(statuses = working.statuses + "pregnant")
+                if (working.gender == "Female") {
+                    working = working.copy(statuses = working.statuses + "pregnant", pregnantByName = npc.name)
+                    msg = "Congrats! You are pregnant with ${npc.name}'s baby—due next year!"
+                } else {
+                    working = working.copy(partnerPregnant = true, pregnantPartnerId = npc.id, pregnantPartnerName = npc.name)
+                    msg = "Congrats! You impregnated ${npc.name}—baby due next year!"
+                }
                 updatedRels[idx] = npc.copy(relationship = (npc.relationship + 10).coerceAtMost(100))
-                msg = "Congrats! You and ${npc.name} are expecting a baby next year!"
                 major = true
             }
             "adopt" -> {
@@ -304,7 +320,8 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
                     age = rng.nextInt(0, 6),
                     relationship = 85,
                     isAlive = true,
-                    isAdopted = true
+                    isAdopted = true,
+                    looks = rng.nextInt(45, 92)
                 )
                 updatedRels += baby
                 msg = "You adopted $babyName! Welcome home."
@@ -336,8 +353,21 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
         if (asPartner && state.age < 14) return ActionOutcome(state, "Too young to date.")
         if (asPartner && state.hasPartner) return ActionOutcome(state, "You already have a partner! Break up first.")
         val rng = SeededRng(state.seed, state.rngStep)
-        val g = rng.pick(data.meta.genders)
-        val fullName = "${lifeEngine.pickFirstName(rng, g)} ${rng.pick(data.names.last)}"
+        val country = lifeEngine.countryFor(state.countryId)
+        val g = when {
+            !asPartner -> rng.pick(data.meta.genders)
+            state.orientation == "Straight" && state.gender == "Male" -> "Female"
+            state.orientation == "Straight" && state.gender == "Female" -> "Male"
+            state.orientation == "Gay" -> state.gender
+            else -> rng.pick(data.meta.genders)
+        }
+        val isRoyalDate = asPartner && country.monarchy && state.age >= 18 && rng.nextBoolean(0.08 + state.fame / 500.0)
+        val fullName = if (isRoyalDate) {
+            val title = country.royalTitles.firstOrNull() ?: "Royal"
+            "$title ${lifeEngine.pickFirstName(rng, g)} ${rng.pick(data.names.last)}"
+        } else {
+            "${lifeEngine.pickFirstName(rng, g)} ${rng.pick(data.names.last)}"
+        }
         val ageSpread = max(14, state.age + rng.nextInt(-4, 5))
         val npc = NpcPerson(
             id = "npc_${if (asPartner) "partner" else "friend"}_${state.age}_${rng.nextInt(9999)}",
@@ -347,9 +377,15 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
             age = ageSpread,
             relationship = rng.nextInt(55, 85),
             isAlive = true,
-            wealth = rng.nextInt(25, 95)
+            wealth = if (isRoyalDate) rng.nextInt(90, 100) else rng.nextInt(25, 95),
+            looks = rng.nextInt(40, 96),
+            isRoyal = isRoyalDate
         )
-        val msg = if (asPartner) "You started dating $fullName (Age $ageSpread)!" else "You became friends with $fullName!"
+        val msg = when {
+            isRoyalDate -> "ROYAL ROMANCE! You started dating $fullName (Age $ageSpread)!"
+            asPartner -> "You started dating $fullName (Age $ageSpread)!"
+            else -> "You became friends with $fullName!"
+        }
         val next = state.copy(
             relationships = state.relationships + npc,
             happiness = (state.happiness + 8).coerceAtMost(100),
@@ -367,16 +403,20 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
             return ActionOutcome(state, "${activity.name} requires age ${activity.ageMin}–${activity.ageMax}.")
         }
         val country = lifeEngine.countryFor(state.countryId)
+        val baseLocalCost = LifeEngine.localPrice(activity.cost, country)
         val effectiveCost = if (activity.category == "Medical" && state.hasHealthInsurance) {
-            activity.cost * 0.25
-        } else activity.cost
+            baseLocalCost * 0.25
+        } else baseLocalCost
         if (state.money < effectiveCost) {
-            return ActionOutcome(state, "Not enough cash (${LifeEngine.formatMoney(effectiveCost, country.symbol)} required).")
+            return ActionOutcome(state, "Not enough cash (${LifeEngine.formatMoney(effectiveCost, country)} required).")
         }
 
         val rng = SeededRng(state.seed, state.rngStep)
         var working = state.copy(money = state.money - effectiveCost, rngStep = rng.step)
-        val res = EffectApplier.apply(working, activity.effects, data)
+        val scaledEffects = if (activity.effects.money != 0.0) {
+            activity.effects.copy(money = activity.effects.money * country.salaryScale)
+        } else activity.effects
+        val res = EffectApplier.apply(working, scaledEffects, data)
         working = res.state
         val deltas = res.deltas.toMutableList()
         if (effectiveCost > 0) {
@@ -453,10 +493,10 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
                     val won = effectiveCost * mult
                     working = working.copy(money = working.money + won, totalMoneyEarned = working.totalMoneyEarned + won)
                     deltas += StatDelta("money", "Winnings", won.roundToInt(), won)
-                    msg = "JACKPOT! Won ${LifeEngine.formatMoney(won, country.symbol)} at ${activity.name}!"
+                    msg = "JACKPOT! Won ${LifeEngine.formatMoney(won, country)} at ${activity.name}!"
                     major = true
                 } else {
-                    msg = "House wins. Lost ${LifeEngine.formatMoney(effectiveCost, country.symbol)}."
+                    msg = "House wins. Lost ${LifeEngine.formatMoney(effectiveCost, country)}."
                     if (rng.nextBoolean(0.08) && !working.activeDiseases.contains("gambling_addiction")) {
                         working = working.copy(activeDiseases = working.activeDiseases + "gambling_addiction")
                         msg += " Warning: Developed a Gambling Addiction!"
@@ -466,16 +506,16 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
             "lottery_ticket" -> {
                 val roll = rng.nextDouble()
                 when {
-                    roll < 0.008 -> {
-                        val prize = 2_500_000.0
+                    roll < 0.005 -> {
+                        val prize = 2_000_000.0 * country.costOfLiving
                         working = working.copy(money = working.money + prize, happiness = 100, totalMoneyEarned = working.totalMoneyEarned + prize)
-                        msg = "MEGA LOTTERY WINNER!! You just won ${LifeEngine.formatMoney(prize, country.symbol)}!!"
+                        msg = "MEGA LOTTERY WINNER!! You just won ${LifeEngine.formatMoney(prize, country)}!!"
                         major = true
                     }
-                    roll < 0.08 -> {
-                        val prize = 2500.0
+                    roll < 0.06 -> {
+                        val prize = 1800.0 * country.costOfLiving
                         working = working.copy(money = working.money + prize, totalMoneyEarned = working.totalMoneyEarned + prize)
-                        msg = "Matched 4 numbers! Won ${LifeEngine.formatMoney(prize, country.symbol)}."
+                        msg = "Matched 4 numbers! Won ${LifeEngine.formatMoney(prize, country)}."
                         major = true
                     }
                     else -> msg = "Not a winner. Better luck next ticket."
@@ -489,9 +529,9 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
                 }
             }
             "social_post", "livestream" -> {
-                val viral = rng.nextBoolean(0.18 + working.looks / 400.0)
-                val gain = if (viral) rng.nextInt(5000, 65000).toLong() else rng.nextInt(80, 1200).toLong()
-                val bonusFame = if (viral) 12 else 2
+                val viral = rng.nextBoolean(0.16 + working.looks / 420.0)
+                val gain = if (viral) rng.nextInt(4000, 48000).toLong() else rng.nextInt(60, 950).toLong()
+                val bonusFame = if (viral) 10 else 2
                 working = working.copy(
                     socialMediaFollowers = working.socialMediaFollowers + gain,
                     socialMediaPosts = working.socialMediaPosts + 1,
@@ -504,14 +544,93 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
                 if (working.socialMediaFollowers < 5000 && working.fame < 20) {
                     return ActionOutcome(state, "Need at least 5,000 followers or 20 Fame for brand sponsorships.")
                 }
-                val bonus = (working.socialMediaFollowers * 0.15).coerceAtMost(50000.0)
+                val bonus = (working.socialMediaFollowers * 0.06 * country.salaryScale).coerceAtMost(28000.0 * country.salaryScale)
                 working = working.copy(money = working.money + bonus, totalMoneyEarned = working.totalMoneyEarned + bonus)
-                msg = "Closed a brand deal for ${LifeEngine.formatMoney(activity.effects.money + bonus, country.symbol)}!"
+                msg = "Closed a brand deal for ${LifeEngine.formatMoney(scaledEffects.money + bonus, country)}!"
                 major = true
             }
             "organ_donor" -> {
                 working = working.copy(organDonor = true)
                 msg = "Registered as an Organ Donor! +10 Karma."
+            }
+            "birth_control" -> {
+                val nextBc = !working.onBirthControl
+                working = working.copy(onBirthControl = nextBc)
+                msg = if (nextBc) "Started Birth Control (prevents almost all accidental pregnancies)." else "Stopped Birth Control."
+            }
+            "vasectomy" -> {
+                val nextSterile = !working.isSterilized
+                working = working.copy(isSterilized = nextSterile)
+                msg = if (nextSterile) "Sterilization procedure complete. You can no longer conceive naturally." else "Sterilization reversed! Natural fertility restored."
+                major = true
+            }
+            "fertility_ivf" -> {
+                if (working.statuses.contains("pregnant") || working.partnerPregnant) {
+                    return ActionOutcome(state, "A baby is already on the way!")
+                }
+                if (rng.nextBoolean(0.58)) {
+                    working = working.copy(statuses = working.statuses + "pregnant", pregnantByName = "IVF Clinic")
+                    msg = "IVF succeeded! You are pregnant and expecting a baby next year!"
+                    major = true
+                } else {
+                    msg = "This IVF cycle did not take. You can try again."
+                }
+            }
+            "surrogacy" -> {
+                if (working.statuses.contains("pregnant") || working.partnerPregnant) {
+                    return ActionOutcome(state, "A baby is already on the way!")
+                }
+                working = working.copy(partnerPregnant = true, pregnantPartnerName = "Surrogate")
+                msg = "Surrogacy matched and confirmed! Your baby will arrive next year!"
+                major = true
+            }
+            "drivers_license", "boating_license", "pilot_license" -> {
+                val licenseName = when (activity.id) {
+                    "drivers_license" -> "Driver's License"
+                    "boating_license" -> "Boating License"
+                    else -> "Pilot's License"
+                }
+                if (working.licenses.contains(licenseName)) {
+                    return ActionOutcome(state, "You already hold a $licenseName!")
+                }
+                val passChance = (0.45 + working.smarts / 180.0).coerceIn(0.35, 0.96)
+                if (rng.nextBoolean(passChance)) {
+                    working = working.copy(licenses = working.licenses + licenseName)
+                    msg = "Passed the exam! Earned your $licenseName."
+                    major = true
+                } else {
+                    msg = "Failed the $licenseName test. Study up and retake it!"
+                }
+            }
+            "hobby_martial" -> {
+                val belts = listOf("White", "Yellow", "Green", "Blue", "Brown", "Black Belt")
+                val nextLevel = (working.martialArtsLevel + 1).coerceAtMost(belts.size)
+                working = working.copy(martialArtsLevel = nextLevel)
+                val beltLabel = belts[(nextLevel - 1).coerceIn(0, belts.lastIndex)]
+                msg = "Trained at the dojo! Current rank: $beltLabel."
+                major = nextLevel == belts.size
+            }
+            "heirloom_hunt" -> {
+                if (working.heirloomClaimedAge == working.age) {
+                    return ActionOutcome(state, "You already searched the attic this year! Age up to hunt again.")
+                }
+                val picked = rng.pickWeighted(data.heirlooms) { it.weight }
+                if (picked != null) {
+                    val heirloomItem = OwnedItem(
+                        instanceId = "hl_${working.age}_${rng.nextInt(99999)}",
+                        defId = picked.id,
+                        name = "${picked.name} (${picked.rarity})",
+                        type = "Heirloom",
+                        value = picked.value * country.costOfLiving
+                    )
+                    working = working.copy(
+                        heirloomClaimedAge = working.age,
+                        ownedItems = working.ownedItems + heirloomItem,
+                        happiness = (working.happiness + 8).coerceAtMost(100)
+                    )
+                    msg = "ATTIC HEIRLOOM FOUND: ${picked.name} [${picked.rarity}] worth ${LifeEngine.formatMoney(heirloomItem.value, country)}!"
+                    major = true
+                }
             }
             "emigrate" -> {
                 val dest = data.countries.firstOrNull { it.id == targetCountryId }
@@ -520,9 +639,12 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
                     countryId = dest.id,
                     currentCareerId = null,
                     salary = 0.0,
+                    politicalOfficeId = null,
+                    politicalYearsLeft = 0,
+                    rentedAssetId = null,
                     statuses = (working.statuses + "emigrated").distinct()
                 )
-                msg = "Emigrated to ${dest.name}! Fresh passport, new job market."
+                msg = "Emigrated to ${dest.name} (${dest.currency})! Your net worth converted cleanly at local FX rates."
                 major = true
             }
         }
@@ -545,15 +667,17 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
         }
         val rng = SeededRng(state.seed, state.rngStep)
         val country = lifeEngine.countryFor(state.countryId)
-        val traitBoost = if (state.traitIds.contains("street_smart") || state.traitIds.contains("kleptomaniac")) 0.10 else 0.0
-        val syndicateBoost = if (state.inSyndicate) 0.07 else 0.0
+        val traitBoost = if (state.traitIds.contains("street_smart") || state.traitIds.contains("kleptomaniac")) 0.08 else 0.0
+        val talentBoost = if (state.specialTalent == "Crime") 0.09 else 0.0
+        val syndicateBoost = if (state.inSyndicate) 0.06 else 0.0
         val gearBoost = (if (state.ownedItems.any { it.defId == "police_scanner" }) 0.06 else 0.0) +
             (if (state.ownedItems.any { it.defId == "armored_van" }) 0.05 else 0.0)
-        val heatPenalty = if (state.heat >= 60) -0.08 else 0.0
-        val chance = (crime.baseSuccess + (state.smarts - 50) / 300.0 + traitBoost + syndicateBoost + gearBoost + heatPenalty).coerceIn(0.10, 0.94)
+        val heatPenalty = if (state.heat >= 60) -0.09 else 0.0
+        val chance = (crime.baseSuccess + (state.smarts - 50) / 300.0 + traitBoost + talentBoost + syndicateBoost + gearBoost + heatPenalty).coerceIn(0.08, 0.92)
 
         return if (rng.nextBoolean(chance)) {
-            val payout = rng.nextInt(crime.payoutMin.roundToInt(), max(crime.payoutMin.roundToInt() + 1, crime.payoutMax.roundToInt())).toDouble()
+            val rawLoot = rng.nextInt(crime.payoutMin.roundToInt(), max(crime.payoutMin.roundToInt() + 1, crime.payoutMax.roundToInt())).toDouble()
+            val payout = rawLoot * 0.65 * country.salaryScale
             val heatGain = crime.severity * 9
             val next = lifeEngine.checkAchievementsAndBucketList(
                 state.copy(
@@ -565,22 +689,23 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
                     heat = (state.heat + heatGain).coerceAtMost(100),
                     totalCrimesCommitted = state.totalCrimesCommitted + 1,
                     rngStep = rng.step,
-                    lifeLog = (state.lifeLog + LifeLogEntry(state.age, "Crime Success: ${crime.name}", "Got away clean with ${LifeEngine.formatMoney(payout, country.symbol)}! (+$heatGain% Heat)", "crime")).takeLast(160)
+                    lifeLog = (state.lifeLog + LifeLogEntry(state.age, "Crime Success: ${crime.name}", "Got away clean with ${LifeEngine.formatMoney(payout, country)}! (+$heatGain% Heat)", "crime")).takeLast(160)
                 )
             )
             ActionOutcome(
                 next,
-                "Pulled off ${crime.name}! Scored ${LifeEngine.formatMoney(payout, country.symbol)} (+$heatGain% Heat).",
+                "Pulled off ${crime.name}! Scored ${LifeEngine.formatMoney(payout, country)} (+$heatGain% Heat).",
                 listOf(StatDelta("money", "Loot", payout.roundToInt(), payout), StatDelta("karma", "Karma", -crime.severity * 4)),
                 majorHaptic = true
             )
         } else {
             val strictness = (country.laws["prison_strictness"] as? Number)?.toDouble() ?: 1.0
             val years = max(1, (crime.jailYears * strictness).roundToInt())
-            val bail = crime.fine * 2.5
+            val localFine = LifeEngine.localPrice(crime.fine, country)
+            val bail = localFine * 2.5
             val next = lifeEngine.checkAchievementsAndBucketList(
                 state.copy(
-                    money = state.money - crime.fine,
+                    money = state.money - localFine,
                     jailYearsLeft = years,
                     bailAmount = bail,
                     criminalRecord = true,
@@ -592,10 +717,10 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
                     stress = (state.stress + 20).coerceAtMost(100),
                     totalCrimesCommitted = state.totalCrimesCommitted + 1,
                     rngStep = rng.step,
-                    lifeLog = (state.lifeLog + LifeLogEntry(state.age, "BUSTED: ${crime.name}", "Sentenced to $years year(s) in prison + ${LifeEngine.formatMoney(crime.fine, country.symbol)} fine.", "crime")).takeLast(160)
+                    lifeLog = (state.lifeLog + LifeLogEntry(state.age, "BUSTED: ${crime.name}", "Sentenced to $years year(s) in prison + ${LifeEngine.formatMoney(localFine, country)} fine.", "crime")).takeLast(160)
                 )
             )
-            ActionOutcome(next, "BUSTED! Sentenced to $years year(s) in prison + ${LifeEngine.formatMoney(crime.fine, country.symbol)} fine.", majorHaptic = true)
+            ActionOutcome(next, "BUSTED! Sentenced to $years year(s) in prison + ${LifeEngine.formatMoney(localFine, country)} fine.", majorHaptic = true)
         }
     }
 
@@ -605,20 +730,20 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
         val country = lifeEngine.countryFor(state.countryId)
         return when (action) {
             "bail" -> {
-                val bail = state.bailAmount.coerceAtLeast(2500.0)
-                if (state.money < bail) return ActionOutcome(state, "Need ${LifeEngine.formatMoney(bail, country.symbol)} to post bail.")
+                val bail = state.bailAmount.coerceAtLeast(LifeEngine.localPrice(2500.0, country))
+                if (state.money < bail) return ActionOutcome(state, "Need ${LifeEngine.formatMoney(bail, country)} to post bail.")
                 val next = state.copy(
                     money = state.money - bail,
                     jailYearsLeft = 0,
                     bailAmount = 0.0,
                     happiness = (state.happiness + 14).coerceAtMost(100),
-                    lifeLog = (state.lifeLog + LifeLogEntry(state.age, "Posted Bail", "Paid ${LifeEngine.formatMoney(bail, country.symbol)} and walked free.", "crime")).takeLast(160)
+                    lifeLog = (state.lifeLog + LifeLogEntry(state.age, "Posted Bail", "Paid ${LifeEngine.formatMoney(bail, country)} and walked free.", "crime")).takeLast(160)
                 )
                 ActionOutcome(next, "Posted bail and walked out!", majorHaptic = true)
             }
             "lawyer" -> {
-                val fee = 3500.0
-                if (state.money < fee) return ActionOutcome(state, "A defense appeal lawyer costs ${LifeEngine.formatMoney(fee, country.symbol)}.")
+                val fee = LifeEngine.localPrice(3500.0, country)
+                if (state.money < fee) return ActionOutcome(state, "A defense appeal lawyer costs ${LifeEngine.formatMoney(fee, country)}.")
                 val appealChance = if (state.prisonGangId == "library_lawyers") 0.68 else 0.45
                 val won = rng.nextBoolean(appealChance)
                 val nextJail = if (won) (state.jailYearsLeft / 2).coerceAtLeast(0) else state.jailYearsLeft
@@ -663,14 +788,16 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
     // ---------------- ASSETS, ITEMS & PETS ----------------
 
     fun buyItem(state: GameState, item: ItemDef): ActionOutcome {
-        if (state.money < item.price) return ActionOutcome(state, "Not enough cash for ${item.name}.")
+        val country = lifeEngine.countryFor(state.countryId)
+        val price = LifeEngine.localPrice(item.price, country)
+        if (state.money < price) return ActionOutcome(state, "Not enough cash (${LifeEngine.formatMoney(price, country)}) for ${item.name}.")
         val rng = SeededRng(state.seed, state.rngStep)
-        val working = state.copy(money = state.money - item.price, rngStep = rng.step)
+        val working = state.copy(money = state.money - price, rngStep = rng.step)
         val res = EffectApplier.apply(working, item.effects, data)
-        val owned = OwnedItem("item_${state.age}_${rng.nextInt(99999)}", item.id, item.name, item.type, item.price * 0.7)
+        val owned = OwnedItem("item_${state.age}_${rng.nextInt(99999)}", item.id, item.name, item.type, price * 0.7)
         val next = res.state.copy(
             ownedItems = res.state.ownedItems + owned,
-            lifeLog = (res.state.lifeLog + LifeLogEntry(state.age, "Bought ${item.name}", "Purchased ${item.name}.", "money")).takeLast(160)
+            lifeLog = (res.state.lifeLog + LifeLogEntry(state.age, "Bought ${item.name}", "Purchased ${item.name} for ${LifeEngine.formatMoney(price, country)}.", "money")).takeLast(160)
         )
         return ActionOutcome(next, "Bought ${item.name}!", res.deltas)
     }
@@ -678,26 +805,27 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
     fun buyAsset(state: GameState, asset: AssetDef, useMortgage: Boolean): ActionOutcome {
         val country = lifeEngine.countryFor(state.countryId)
         val rng = SeededRng(state.seed, state.rngStep)
-        val downPayment = if (useMortgage && asset.mortgageEligible) asset.price * 0.20 else asset.price
-        val mortgage = if (useMortgage && asset.mortgageEligible) asset.price * 0.80 else 0.0
+        val localPrice = LifeEngine.localPrice(asset.price, country)
+        val downPayment = if (useMortgage && asset.mortgageEligible) localPrice * 0.20 else localPrice
+        val mortgage = if (useMortgage && asset.mortgageEligible) localPrice * 0.80 else 0.0
         if (useMortgage && state.creditScore < 580) {
             return ActionOutcome(state, "Mortgage denied! Credit score must be 580+ (yours: ${state.creditScore}).")
         }
         if (state.money < downPayment) {
-            return ActionOutcome(state, "Need ${LifeEngine.formatMoney(downPayment, country.symbol)} upfront.")
+            return ActionOutcome(state, "Need ${LifeEngine.formatMoney(downPayment, country)} upfront.")
         }
         val owned = OwnedAsset(
             instanceId = "ast_${state.age}_${rng.nextInt(99999)}",
             defId = asset.id,
             name = asset.name,
             category = asset.category,
-            purchasePrice = asset.price,
-            currentValue = asset.price,
+            purchasePrice = localPrice,
+            currentValue = localPrice,
             condition = 100,
             mortgageRemaining = mortgage,
             isInsured = false
         )
-        val msg = if (mortgage > 0) "Financed ${asset.name} with ${LifeEngine.formatMoney(downPayment, country.symbol)} down!" else "Bought ${asset.name} outright!"
+        val msg = if (mortgage > 0) "Financed ${asset.name} with ${LifeEngine.formatMoney(downPayment, country)} down!" else "Bought ${asset.name} outright for ${LifeEngine.formatMoney(localPrice, country)}!"
         val next = lifeEngine.checkAchievementsAndBucketList(
             state.copy(
                 money = state.money - downPayment,
@@ -720,13 +848,13 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
                 val next = state.copy(
                     money = state.money + netProceeds,
                     ownedAssets = state.ownedAssets.filterNot { it.instanceId == instanceId },
-                    lifeLog = (state.lifeLog + LifeLogEntry(state.age, "Sold ${asset.name}", "Netted ${LifeEngine.formatMoney(netProceeds, country.symbol)} after paying off mortgage.", "money")).takeLast(160)
+                    lifeLog = (state.lifeLog + LifeLogEntry(state.age, "Sold ${asset.name}", "Netted ${LifeEngine.formatMoney(netProceeds, country)} after paying off mortgage.", "money")).takeLast(160)
                 )
-                ActionOutcome(next, "Sold ${asset.name} for ${LifeEngine.formatMoney(netProceeds, country.symbol)}!", majorHaptic = true)
+                ActionOutcome(next, "Sold ${asset.name} for ${LifeEngine.formatMoney(netProceeds, country)}!", majorHaptic = true)
             }
             "maintain" -> {
-                val cost = (asset.purchasePrice * 0.03).coerceIn(150.0, 15000.0)
-                if (state.money < cost) return ActionOutcome(state, "Maintenance costs ${LifeEngine.formatMoney(cost, country.symbol)}.")
+                val cost = (asset.purchasePrice * 0.03).coerceIn(LifeEngine.localPrice(120.0, country), LifeEngine.localPrice(15000.0, country))
+                if (state.money < cost) return ActionOutcome(state, "Maintenance costs ${LifeEngine.formatMoney(cost, country)}.")
                 val updated = state.ownedAssets.map { if (it.instanceId == instanceId) it.copy(condition = 100) else it }
                 ActionOutcome(state.copy(money = state.money - cost, ownedAssets = updated), "Restored ${asset.name} to 100% condition.")
             }
@@ -741,19 +869,23 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
 
     fun rentHome(state: GameState, asset: AssetDef): ActionOutcome {
         if (asset.rentMonthly <= 0) return ActionOutcome(state, "This property is not available to rent.")
+        val country = lifeEngine.countryFor(state.countryId)
+        val localRent = LifeEngine.localPrice(asset.rentMonthly, country)
         val next = state.copy(
             rentedAssetId = asset.id,
             happiness = (state.happiness + 4).coerceAtMost(100),
-            lifeLog = (state.lifeLog + LifeLogEntry(state.age, "Signed Lease", "Started renting ${asset.name} for ${asset.rentMonthly.roundToInt()}/mo.", "money")).takeLast(160)
+            lifeLog = (state.lifeLog + LifeLogEntry(state.age, "Signed Lease", "Started renting ${asset.name} for ${LifeEngine.formatMoney(localRent, country)}/mo.", "money")).takeLast(160)
         )
-        return ActionOutcome(next, "Now renting ${asset.name}!")
+        return ActionOutcome(next, "Now renting ${asset.name} at ${LifeEngine.formatMoney(localRent, country)}/mo!")
     }
 
     fun adoptPet(state: GameState, petDef: PetDef, customName: String? = null): ActionOutcome {
-        if (state.money < petDef.price) return ActionOutcome(state, "Not enough cash to adopt ${petDef.name}.")
+        val country = lifeEngine.countryFor(state.countryId)
+        val price = LifeEngine.localPrice(petDef.price, country)
+        if (state.money < price) return ActionOutcome(state, "Not enough cash (${LifeEngine.formatMoney(price, country)}) to adopt ${petDef.name}.")
         val rng = SeededRng(state.seed, state.rngStep)
         val petName = customName?.takeIf { it.isNotBlank() } ?: rng.pick(data.names.first.neutral)
-        val working = state.copy(money = state.money - petDef.price, rngStep = rng.step)
+        val working = state.copy(money = state.money - price, rngStep = rng.step)
         val res = EffectApplier.apply(working, petDef.effects, data)
         val pet = OwnedPet(
             id = "pet_${state.age}_${rng.nextInt(9999)}",
@@ -774,6 +906,7 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
 
     fun petAction(state: GameState, petId: String, action: String): ActionOutcome {
         val pet = state.pets.firstOrNull { it.id == petId && it.isAlive } ?: return ActionOutcome(state, "Pet not found.")
+        val country = lifeEngine.countryFor(state.countryId)
         return when (action) {
             "feed", "play", "train" -> {
                 val updated = state.pets.map {
@@ -789,8 +922,8 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
                 )
             }
             "vet" -> {
-                val fee = 250.0
-                if (state.money < fee) return ActionOutcome(state, "Vet visit costs $250.")
+                val fee = LifeEngine.localPrice(220.0, country)
+                if (state.money < fee) return ActionOutcome(state, "Vet visit costs ${LifeEngine.formatMoney(fee, country)}.")
                 val updated = state.pets.map { if (it.id == petId) it.copy(health = 100) else it }
                 ActionOutcome(state.copy(money = state.money - fee, pets = updated), "${pet.name} got a full vet checkup (100% health)!")
             }
@@ -810,18 +943,20 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
 
     fun transferSavings(state: GameState, amount: Double, deposit: Boolean): ActionOutcome {
         if (amount <= 0) return ActionOutcome(state, "Enter a positive amount.")
+        val country = lifeEngine.countryFor(state.countryId)
         return if (deposit) {
             if (state.money < amount) return ActionOutcome(state, "Not enough cash.")
-            ActionOutcome(state.copy(money = state.money - amount, bankSavings = state.bankSavings + amount), "Deposited into high-yield savings.")
+            ActionOutcome(state.copy(money = state.money - amount, bankSavings = state.bankSavings + amount), "Deposited ${LifeEngine.formatMoney(amount, country)} into savings.")
         } else {
             if (state.bankSavings < amount) return ActionOutcome(state, "Not enough in savings.")
-            ActionOutcome(state.copy(money = state.money + amount, bankSavings = state.bankSavings - amount), "Withdrew from savings.")
+            ActionOutcome(state.copy(money = state.money + amount, bankSavings = state.bankSavings - amount), "Withdrew ${LifeEngine.formatMoney(amount, country)} from savings.")
         }
     }
 
     fun tradeMarket(state: GameState, ticker: String, isCrypto: Boolean, dollarAmount: Double, buy: Boolean): ActionOutcome {
         val price = state.marketPrices[ticker] ?: return ActionOutcome(state, "Ticker unavailable.")
         if (dollarAmount <= 0) return ActionOutcome(state, "Invalid amount.")
+        val country = lifeEngine.countryFor(state.countryId)
         val holdings = (if (isCrypto) state.cryptoOwned else state.stocksOwned).toMutableMap()
         val currentQty = holdings[ticker] ?: 0.0
 
@@ -831,31 +966,33 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
             holdings[ticker] = currentQty + shares
             val next = if (isCrypto) state.copy(money = state.money - dollarAmount, cryptoOwned = holdings)
             else state.copy(money = state.money - dollarAmount, stocksOwned = holdings)
-            ActionOutcome(next, "Bought ${"%.3f".format(shares)} $ticker!")
+            ActionOutcome(next, "Bought ${"%.3f".format(shares)} $ticker (${LifeEngine.formatMoney(dollarAmount, country)})!")
         } else {
             if (currentQty <= 0.0) return ActionOutcome(state, "You don't own any $ticker.")
             val proceeds = currentQty * price
             holdings.remove(ticker)
             val next = if (isCrypto) state.copy(money = state.money + proceeds, cryptoOwned = holdings)
             else state.copy(money = state.money + proceeds, stocksOwned = holdings)
-            ActionOutcome(lifeEngine.checkAchievementsAndBucketList(next), "Sold all $ticker for ${LifeEngine.formatMoney(proceeds)}!")
+            ActionOutcome(lifeEngine.checkAchievementsAndBucketList(next), "Sold all $ticker for ${LifeEngine.formatMoney(proceeds, country)}!")
         }
     }
 
     fun takeLoan(state: GameState, amount: Double): ActionOutcome {
         if (state.creditScore < 520) return ActionOutcome(state, "Loan denied — credit score too low (${state.creditScore}).")
+        val country = lifeEngine.countryFor(state.countryId)
         val next = state.copy(
             money = state.money + amount,
             loanBalance = state.loanBalance + amount,
             creditScore = (state.creditScore - 15).coerceAtLeast(300),
-            lifeLog = (state.lifeLog + LifeLogEntry(state.age, "Loan Approved", "Borrowed ${LifeEngine.formatMoney(amount)} at 7.5% APR.", "money")).takeLast(160)
+            lifeLog = (state.lifeLog + LifeLogEntry(state.age, "Loan Approved", "Borrowed ${LifeEngine.formatMoney(amount, country)} at 8.0% APR.", "money")).takeLast(160)
         )
-        return ActionOutcome(next, "Loan approved for ${LifeEngine.formatMoney(amount)}!")
+        return ActionOutcome(next, "Loan approved for ${LifeEngine.formatMoney(amount, country)}!")
     }
 
     fun repayDebt(state: GameState, amount: Double): ActionOutcome {
         val totalDebt = state.loanBalance + state.creditCardDebt + state.studentLoan
         if (totalDebt <= 0) return ActionOutcome(state, "You are completely debt-free!")
+        val country = lifeEngine.countryFor(state.countryId)
         val pay = amount.coerceAtMost(state.money).coerceAtMost(totalDebt)
         if (pay <= 0) return ActionOutcome(state, "Not enough cash.")
         var rem = pay
@@ -869,7 +1006,7 @@ class LifeActionEngine(private val lifeEngine: LifeEngine) {
             studentLoan = state.studentLoan - stuPay,
             creditScore = (state.creditScore + 18).coerceAtMost(850)
         )
-        return ActionOutcome(next, "Paid off ${LifeEngine.formatMoney(pay)} in debt! Credit score +18.")
+        return ActionOutcome(next, "Paid off ${LifeEngine.formatMoney(pay, country)} in debt! Credit score +18.")
     }
 
     fun declareBankruptcy(state: GameState): ActionOutcome {

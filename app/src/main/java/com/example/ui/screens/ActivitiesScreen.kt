@@ -68,7 +68,8 @@ fun ActivitiesScreen(
     onToggleProtection: () -> Unit,
     onToggleSpicyAccount: () -> Unit,
     onPostSpicyContent: () -> Unit,
-    onPerformAfterDark: (AfterDarkActionDef, Boolean) -> Unit
+    onPerformAfterDark: (AfterDarkActionDef, Boolean) -> Unit,
+    onOpenHookup: () -> Unit
 ) {
     val hubTabs = buildList {
         add("Activities")
@@ -102,7 +103,7 @@ fun ActivitiesScreen(
                                 onPerformActivity(emigratePending!!, dest.id)
                                 emigratePending = null
                             },
-                            label = { Text("${dest.name} (${dest.symbol})") }
+                            label = { Text("${dest.name} (${dest.currency} ${dest.symbol})") }
                         )
                     }
                 }
@@ -191,30 +192,49 @@ fun ActivitiesScreen(
                     onToggleProtection = onToggleProtection,
                     onToggleSpicyAccount = onToggleSpicyAccount,
                     onPostSpicyContent = onPostSpicyContent,
-                    onPerformAfterDark = onPerformAfterDark
+                    onPerformAfterDark = onPerformAfterDark,
+                    onOpenHookup = onOpenHookup
                 )
             }
 
             else -> {
-                // Social Media status card
+                // Social Media & Licenses status card
                 item {
                     ShitLifeCard(borderColor = ElectricCyan) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Column {
-                                Text("SOCIAL MEDIA & FAME", style = MaterialTheme.typography.labelMedium, color = ElectricCyan)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text("SOCIAL MEDIA & FAME", style = MaterialTheme.typography.labelMedium, color = ElectricCyan)
+                                    Text(
+                                        "${"%,d".format(state.socialMediaFollowers)} Followers • ${state.socialMediaPosts} Posts",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontFamily = MonoFontFamily
+                                    )
+                                }
+                                Text("FAME ${state.fame}%", style = MaterialTheme.typography.titleMedium, color = CyberAmber, fontFamily = MonoFontFamily)
+                            }
+                            val badges = buildList {
+                                if (state.licenses.isNotEmpty()) add("Licenses: ${state.licenses.joinToString(", ")}")
+                                if (state.martialArtsLevel > 0) add("Martial Arts Lv.${state.martialArtsLevel}")
+                                if (state.onBirthControl) add("Birth Control: ON")
+                                if (state.isSterilized) add("Vasectomy")
+                            }
+                            if (badges.isNotEmpty()) {
                                 Text(
-                                    "${"%,d".format(state.socialMediaFollowers)} Followers • ${state.socialMediaPosts} Posts",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontFamily = MonoFontFamily
+                                    badges.joinToString(" • "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = AcidLime
                                 )
                             }
-                            Text("FAME ${state.fame}%", style = MaterialTheme.typography.titleMedium, color = CyberAmber, fontFamily = MonoFontFamily)
                         }
                     }
                 }
@@ -238,7 +258,8 @@ fun ActivitiesScreen(
                 }
                 items(filtered) { activity ->
                     val ageOk = state.age in activity.ageMin..activity.ageMax && !state.inJail
-                    val cost = if (activity.category == "Medical" && state.hasHealthInsurance) activity.cost * 0.25 else activity.cost
+                    val localBase = LifeEngine.localPrice(activity.cost, country)
+                    val cost = if (activity.category == "Medical" && state.hasHealthInsurance) localBase * 0.25 else localBase
                     ShitLifeCard {
                         Row(
                             modifier = Modifier
@@ -250,7 +271,7 @@ fun ActivitiesScreen(
                             Column(Modifier.weight(1f)) {
                                 Text(activity.name, style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    "${activity.category} • Ages ${activity.ageMin}–${activity.ageMax} • ${if (cost <= 0) "Free" else LifeEngine.formatMoney(cost, country.symbol)}",
+                                    "${activity.category} • Ages ${activity.ageMin}–${activity.ageMax} • ${if (cost <= 0) "Free" else LifeEngine.formatMoney(cost, country)}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

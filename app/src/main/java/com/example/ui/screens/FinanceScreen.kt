@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.data.model.CountryDef
 import com.example.data.model.GameState
 import com.example.data.model.MarketAssetDef
 import com.example.data.model.ShitLifeData
@@ -36,6 +37,7 @@ import com.example.ui.theme.HotCrimson
 import com.example.ui.theme.MintEmerald
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.VividViolet
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -52,6 +54,9 @@ fun FinanceScreen(
 ) {
     val country = data.countries.firstOrNull { it.id == state.countryId } ?: data.countries.first()
     val totalDebt = state.loanBalance + state.creditCardDebt + state.studentLoan
+    val saveChunk = LifeEngine.localPrice(1000.0, country)
+    val loanChunk = LifeEngine.localPrice(10000.0, country)
+    val repayChunk = LifeEngine.localPrice(2500.0, country)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -62,12 +67,58 @@ fun FinanceScreen(
         item {
             ShitLifeCard(borderColor = CyberAmber) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("FINANCIAL OVERVIEW", style = MaterialTheme.typography.titleMedium, color = CyberAmber)
-                    FinanceLine("Cash on Hand", LifeEngine.formatMoney(state.money, country.symbol), MintEmerald)
-                    FinanceLine("High-Yield Savings (4.2%)", LifeEngine.formatMoney(state.bankSavings, country.symbol), ElectricCyan)
-                    FinanceLine("Total Debt", LifeEngine.formatMoney(totalDebt, country.symbol), if (totalDebt > 0) HotCrimson else MintEmerald)
+                    Text("FINANCIAL OVERVIEW (${country.currency})", style = MaterialTheme.typography.titleMedium, color = CyberAmber)
+                    FinanceLine("Cash on Hand", LifeEngine.formatMoney(state.money, country), MintEmerald)
+                    FinanceLine("High-Yield Savings (4.2%)", LifeEngine.formatMoney(state.bankSavings, country), ElectricCyan)
+                    FinanceLine("Total Debt", LifeEngine.formatMoney(totalDebt, country), if (totalDebt > 0) HotCrimson else MintEmerald)
                     FinanceLine("Credit Score", "${state.creditScore} / 850", if (state.creditScore >= 700) AcidLime else CyberAmber)
-                    FinanceLine("Net Worth", LifeEngine.formatMoney(state.calculateNetWorth(), country.symbol), CyberAmber)
+                    FinanceLine("Net Worth", LifeEngine.formatMoney(state.calculateNetWorth(), country), CyberAmber)
+                }
+            }
+        }
+
+        // Nation Economy & Last Year Cashflow Breakdown
+        item {
+            val fxText = if (country.fxRate >= 10.0) "%.0f".format(country.fxRate) else "%.2f".format(country.fxRate)
+            val netCashflow = state.lastYearIncomeUsd + state.lastYearRentalIncomeUsd -
+                state.lastYearTaxesUsd - state.lastYearLivingCostUsd - state.lastYearChildCostUsd
+            ShitLifeCard(borderColor = ElectricCyan) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(
+                        "NATION ECONOMY: ${country.name.uppercase()}",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ElectricCyan,
+                        modifier = Modifier.testTag("nation_economy_header")
+                    )
+                    FinanceLine("Currency & Rate", "${country.currency} (1 USD = $fxText ${country.symbol})", MaterialTheme.colorScheme.onSurface)
+                    FinanceLine(
+                        "Tax & Cost of Living",
+                        "${(country.taxRate * 100).roundToInt()}% tax • ${(country.costOfLiving * 100).roundToInt()}% US CoL",
+                        CyberAmber
+                    )
+                    FinanceLine(
+                        "Baseline Living Cost",
+                        "${LifeEngine.formatMoney(country.monthlyLivingCostUsd, country)}/mo",
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (state.age >= 18) {
+                        FinanceLine("Last Yr Gross Income", LifeEngine.formatMoney(state.lastYearIncomeUsd, country), MintEmerald)
+                        if (state.lastYearRentalIncomeUsd > 0) {
+                            FinanceLine("Last Yr Tenant Rent", "+${LifeEngine.formatMoney(state.lastYearRentalIncomeUsd, country)}", AcidLime)
+                        }
+                        if (state.lastYearTaxesUsd > 0) {
+                            FinanceLine("Last Yr Taxes Paid", "-${LifeEngine.formatMoney(state.lastYearTaxesUsd, country)}", HotCrimson)
+                        }
+                        FinanceLine("Last Yr Living Costs", "-${LifeEngine.formatMoney(state.lastYearLivingCostUsd, country)}", HotCrimson)
+                        if (state.lastYearChildCostUsd > 0) {
+                            FinanceLine("Last Yr Child Costs", "-${LifeEngine.formatMoney(state.lastYearChildCostUsd, country)}", HotCrimson)
+                        }
+                        FinanceLine(
+                            "Last Yr Net Cashflow",
+                            "${if (netCashflow >= 0) "+" else ""}${LifeEngine.formatMoney(netCashflow, country)}",
+                            if (netCashflow >= 0) AcidLime else HotCrimson
+                        )
+                    }
                 }
             }
         }
@@ -79,20 +130,23 @@ fun FinanceScreen(
                     Text("BANKING, DEBT & PROTECTION", style = MaterialTheme.typography.titleMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
-                            onClick = { onTransferSavings(1000.0, true) },
-                            enabled = state.money >= 1000.0,
+                            onClick = { onTransferSavings(saveChunk, true) },
+                            enabled = state.money >= saveChunk,
                             modifier = Modifier.weight(1f)
-                        ) { Text("Save +$1k") }
+                        ) { Text("Save ${LifeEngine.formatMoney(saveChunk, country)}") }
                         OutlinedButton(
-                            onClick = { onTransferSavings(1000.0, false) },
-                            enabled = state.bankSavings >= 1000.0,
+                            onClick = { onTransferSavings(saveChunk, false) },
+                            enabled = state.bankSavings >= saveChunk,
                             modifier = Modifier.weight(1f)
-                        ) { Text("Withdraw $1k") }
+                        ) { Text("Withdraw") }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { onTakeLoan(10000.0) }, modifier = Modifier.weight(1f)) { Text("Loan $10k") }
+                        OutlinedButton(
+                            onClick = { onTakeLoan(loanChunk) },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Loan ${LifeEngine.formatMoney(loanChunk, country)}") }
                         Button(
-                            onClick = { onRepayDebt(2500.0) },
+                            onClick = { onRepayDebt(repayChunk) },
                             enabled = totalDebt > 0 && state.money > 0,
                             modifier = Modifier.weight(1f)
                         ) { Text("Pay Debt") }
@@ -149,7 +203,7 @@ fun FinanceScreen(
                 price = state.marketPrices[stock.id] ?: stock.basePrice,
                 ownedQty = state.stocksOwned[stock.id] ?: 0.0,
                 cash = state.money,
-                symbol = country.symbol,
+                country = country,
                 isCrypto = false,
                 onTrade = onTradeMarket
             )
@@ -166,7 +220,7 @@ fun FinanceScreen(
                 price = state.marketPrices[coin.id] ?: coin.basePrice,
                 ownedQty = state.cryptoOwned[coin.id] ?: 0.0,
                 cash = state.money,
-                symbol = country.symbol,
+                country = country,
                 isCrypto = true,
                 onTrade = onTradeMarket
             )
@@ -188,26 +242,28 @@ private fun MarketTickerCard(
     price: Double,
     ownedQty: Double,
     cash: Double,
-    symbol: String,
+    country: CountryDef,
     isCrypto: Boolean,
     onTrade: (String, Boolean, Double, Boolean) -> Unit
 ) {
     val positionValue = ownedQty * price
     val pctVsBase = ((price - def.basePrice) / def.basePrice) * 100.0
+    val tradeSmall = LifeEngine.localPrice(500.0, country)
+    val tradeLarge = LifeEngine.localPrice(5000.0, country)
     ShitLifeCard {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("${def.id} • ${def.name}", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        if (ownedQty > 0) "Owned: ${"%.3f".format(ownedQty)} (${LifeEngine.formatMoney(positionValue, symbol)})" else def.sector,
+                        if (ownedQty > 0) "Owned: ${"%.3f".format(ownedQty)} (${LifeEngine.formatMoney(positionValue, country)})" else def.sector,
                         style = MaterialTheme.typography.bodySmall,
                         color = if (ownedQty > 0) AcidLime else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        "$symbol${if (price < 5) "%.2f".format(price) else "%,.2f".format(price)}",
+                        LifeEngine.formatMoney(price, country),
                         style = MaterialTheme.typography.titleMedium,
                         fontFamily = MonoFontFamily
                     )
@@ -221,17 +277,17 @@ private fun MarketTickerCard(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(
-                    onClick = { onTrade(def.id, isCrypto, 500.0, true) },
-                    enabled = cash >= 500.0,
+                    onClick = { onTrade(def.id, isCrypto, tradeSmall, true) },
+                    enabled = cash >= tradeSmall,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("buy_${def.id}")
-                ) { Text("Buy $500") }
+                ) { Text("Buy ${LifeEngine.formatMoney(tradeSmall, country)}") }
                 OutlinedButton(
-                    onClick = { onTrade(def.id, isCrypto, 5000.0, true) },
-                    enabled = cash >= 5000.0,
+                    onClick = { onTrade(def.id, isCrypto, tradeLarge, true) },
+                    enabled = cash >= tradeLarge,
                     modifier = Modifier.weight(1f)
-                ) { Text("Buy $5k") }
+                ) { Text("Buy ${LifeEngine.formatMoney(tradeLarge, country)}") }
                 OutlinedButton(
                     onClick = { onTrade(def.id, isCrypto, 1.0, false) },
                     enabled = ownedQty > 0,

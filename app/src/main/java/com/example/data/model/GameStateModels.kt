@@ -79,6 +79,12 @@ data class GameState(
     // Health & Statuses
     val activeDiseases: List<String> = emptyList(),
     val statuses: List<String> = emptyList(),
+    val onBirthControl: Boolean = false,
+    val isSterilized: Boolean = false,
+    val partnerPregnant: Boolean = false,
+    val pregnantPartnerId: String? = null,
+    val pregnantPartnerName: String? = null,
+    val pregnantByName: String? = null,
     // Social Media & After Dark
     val socialMediaFollowers: Long = 0L,
     val socialMediaPosts: Int = 0,
@@ -87,6 +93,23 @@ data class GameState(
     val hookupCount: Int = 0,
     val affairsCount: Int = 0,
     val useProtectionDefault: Boolean = true,
+    // BitLife Free Premium (God Mode, Royalty, Politics, Business, Licenses, Heirlooms)
+    val specialTalent: String = "None",
+    val royalRank: Int = -1,
+    val royalRespect: Int = 70,
+    val politicalOfficeId: String? = null,
+    val politicalYearsLeft: Int = 0,
+    val politicalApproval: Int = 60,
+    val ownedBusiness: OwnedBusiness? = null,
+    val licenses: List<String> = emptyList(),
+    val martialArtsLevel: Int = 0,
+    val heirloomClaimedAge: Int = -1,
+    // Realistic Annual Cashflow Breakdown (USD internal)
+    val lastYearIncomeUsd: Double = 0.0,
+    val lastYearTaxesUsd: Double = 0.0,
+    val lastYearLivingCostUsd: Double = 0.0,
+    val lastYearChildCostUsd: Double = 0.0,
+    val lastYearRentalIncomeUsd: Double = 0.0,
     // Progression & Log
     val unlockedAchievements: List<String> = emptyList(),
     val completedBucketList: List<String> = emptyList(),
@@ -96,6 +119,7 @@ data class GameState(
     val fullName: String get() = "$firstName $lastName".trim()
     val inJail: Boolean get() = jailYearsLeft > 0
     val inSyndicate: Boolean get() = syndicateId != null
+    val isRoyal: Boolean get() = royalRank >= 0
     val hasPartner: Boolean get() = relationships.any { it.isAlive && (it.role == "partner" || it.role == "spouse") }
     val isMarried: Boolean get() = relationships.any { it.isAlive && it.role == "spouse" }
     val livingChildren: List<NpcPerson> get() = relationships.filter { it.isAlive && it.role == "child" }
@@ -109,21 +133,38 @@ data class GameState(
             qty * (marketPrices[ticker] ?: 0.0)
         }
         val itemsVal = ownedItems.sumOf { it.value }
-        return money + bankSavings + assetsVal + stocksVal + cryptoVal + itemsVal - loanBalance - creditCardDebt - studentLoan
+        val businessVal = ownedBusiness?.valuation ?: 0.0
+        return money + bankSavings + assetsVal + stocksVal + cryptoVal + itemsVal + businessVal - loanBalance - creditCardDebt - studentLoan
     }
 }
+
+@JsonClass(generateAdapter = true)
+data class OwnedBusiness(
+    val defId: String,
+    val name: String,
+    val sector: String,
+    val staff: Int = 3,
+    val capital: Double = 10000.0,
+    val valuation: Double = 35000.0,
+    val lastProfit: Double = 0.0,
+    val yearsRunning: Int = 0,
+    val marketingLevel: Int = 1,
+    val priceMargin: Double = 0.22
+)
 
 @JsonClass(generateAdapter = true)
 data class NpcPerson(
     val id: String,
     val name: String,
-    val role: String, // mother, father, sibling, grandparent, cousin, partner, spouse, child, friend, coworker, boss
+    val role: String, // mother, father, sibling, grandparent, cousin, partner, spouse, child, friend, coworker, boss, fling, ex
     val gender: String,
     val age: Int,
     val relationship: Int = 60, // 0..100
     val isAlive: Boolean = true,
     val wealth: Int = 50,
-    val isAdopted: Boolean = false
+    val isAdopted: Boolean = false,
+    val looks: Int = 60,
+    val isRoyal: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)
@@ -150,7 +191,9 @@ data class OwnedAsset(
     val condition: Int = 100,
     val mortgageRemaining: Double = 0.0,
     val isInsured: Boolean = false,
-    val ageYears: Int = 0
+    val ageYears: Int = 0,
+    val isRentedOut: Boolean = false,
+    val monthlyTenantRent: Double = 0.0
 )
 
 @JsonClass(generateAdapter = true)
@@ -188,5 +231,17 @@ data class CharacterDraft(
     val traitIds: List<String>,
     val religion: String,
     val politics: String,
-    val seed: Long
+    val seed: Long,
+    val specialTalent: String = "None",
+    val startAsRoyal: Boolean = false
+)
+
+data class HookupCandidate(
+    val name: String,
+    val age: Int,
+    val gender: String,
+    val looks: Int,
+    val craziness: Int,
+    val wealth: Int,
+    val isRoyal: Boolean = false
 )

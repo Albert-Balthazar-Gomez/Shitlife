@@ -47,6 +47,7 @@ fun AssetsAndPetsScreen(
     state: GameState,
     onBuyAsset: (AssetDef, Boolean) -> Unit,
     onManageAsset: (String, String) -> Unit,
+    onLandlordAction: (String, String) -> Unit,
     onRentHome: (AssetDef) -> Unit,
     onBuyItem: (ItemDef) -> Unit,
     onAdoptPet: (PetDef) -> Unit,
@@ -78,7 +79,7 @@ fun AssetsAndPetsScreen(
                                     Column(Modifier.padding(14.dp)) {
                                         Text("CURRENT LEASE: ${rentDef.name}", style = MaterialTheme.typography.titleSmall, color = CyberAmber)
                                         Text(
-                                            "${LifeEngine.formatMoney(rentDef.rentMonthly, country.symbol)}/month rent",
+                                            "${LifeEngine.formatMoney(LifeEngine.localPrice(rentDef.rentMonthly, country), country)}/month rent",
                                             style = MaterialTheme.typography.bodySmall
                                         )
                                     }
@@ -110,7 +111,7 @@ fun AssetsAndPetsScreen(
                                         )
                                     }
                                     Text(
-                                        LifeEngine.formatMoney(owned.currentValue, country.symbol),
+                                        LifeEngine.formatMoney(owned.currentValue, country),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MintEmerald,
                                         fontFamily = MonoFontFamily
@@ -118,9 +119,17 @@ fun AssetsAndPetsScreen(
                                 }
                                 if (owned.mortgageRemaining > 0) {
                                     Text(
-                                        "Mortgage Left: ${LifeEngine.formatMoney(owned.mortgageRemaining, country.symbol)}",
+                                        "Mortgage Left: ${LifeEngine.formatMoney(owned.mortgageRemaining, country)}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = HotCrimson,
+                                        fontFamily = MonoFontFamily
+                                    )
+                                }
+                                if (owned.isRentedOut) {
+                                    Text(
+                                        "Landlord Tenant Active: +${LifeEngine.formatMoney(owned.monthlyTenantRent, country)}/mo rent",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = AcidLime,
                                         fontFamily = MonoFontFamily
                                     )
                                 }
@@ -128,6 +137,22 @@ fun AssetsAndPetsScreen(
                                     OutlinedButton(onClick = { onManageAsset(owned.instanceId, "maintain") }, modifier = Modifier.weight(1f)) { Text("Maintain") }
                                     OutlinedButton(onClick = { onManageAsset(owned.instanceId, "insure") }, modifier = Modifier.weight(1f)) { Text(if (owned.isInsured) "Uninsure" else "Insure") }
                                     Button(onClick = { onManageAsset(owned.instanceId, "sell") }, modifier = Modifier.weight(1f)) { Text("Sell") }
+                                }
+                                if (owned.category == "Real Estate") {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = { onLandlordAction(owned.instanceId, "toggle_rent") },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("landlord_rent_${owned.instanceId}")
+                                        ) { Text(if (owned.isRentedOut) "Evict Tenant" else "Rent Out") }
+                                        OutlinedButton(
+                                            onClick = { onLandlordAction(owned.instanceId, "renovate") },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("landlord_renovate_${owned.instanceId}")
+                                        ) { Text("Renovate") }
+                                    }
                                 }
                             }
                         }
@@ -144,7 +169,7 @@ fun AssetsAndPetsScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text("${item.name} (${item.type})", style = MaterialTheme.typography.bodyMedium)
-                                    Text(LifeEngine.formatMoney(item.value, country.symbol), style = MaterialTheme.typography.labelMedium, fontFamily = MonoFontFamily)
+                                    Text(LifeEngine.formatMoney(item.value, country), style = MaterialTheme.typography.labelMedium, fontFamily = MonoFontFamily)
                                 }
                             }
                         }
@@ -159,19 +184,21 @@ fun AssetsAndPetsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(data.assets) { asset ->
+                        val localPrice = LifeEngine.localPrice(asset.price, country)
+                        val localUpkeep = LifeEngine.localPrice(asset.upkeep, country)
                         ShitLifeCard {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Column(Modifier.weight(1f)) {
                                         Text(asset.name, style = MaterialTheme.typography.titleMedium)
                                         Text(
-                                            "${asset.category} • Upkeep ${LifeEngine.formatMoney(asset.upkeep, country.symbol)}/yr",
+                                            "${asset.category} • Upkeep ${LifeEngine.formatMoney(localUpkeep, country)}/yr",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                     Text(
-                                        LifeEngine.formatMoney(asset.price, country.symbol),
+                                        LifeEngine.formatMoney(localPrice, country),
                                         style = MaterialTheme.typography.titleMedium,
                                         color = CyberAmber,
                                         fontFamily = MonoFontFamily
@@ -180,7 +207,7 @@ fun AssetsAndPetsScreen(
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Button(
                                         onClick = { onBuyAsset(asset, false) },
-                                        enabled = state.money >= asset.price,
+                                        enabled = state.money >= localPrice,
                                         modifier = Modifier
                                             .weight(1f)
                                             .testTag("buy_asset_${asset.id}")
@@ -188,7 +215,7 @@ fun AssetsAndPetsScreen(
                                     if (asset.mortgageEligible) {
                                         OutlinedButton(
                                             onClick = { onBuyAsset(asset, true) },
-                                            enabled = state.money >= asset.price * 0.2,
+                                            enabled = state.money >= localPrice * 0.2,
                                             modifier = Modifier.weight(1f)
                                         ) { Text("20% Down") }
                                     }
@@ -212,6 +239,7 @@ fun AssetsAndPetsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(data.items) { item ->
+                        val localPrice = LifeEngine.localPrice(item.price, country)
                         ShitLifeCard {
                             Row(
                                 modifier = Modifier
@@ -223,7 +251,7 @@ fun AssetsAndPetsScreen(
                                 Column(Modifier.weight(1f)) {
                                     Text(item.name, style = MaterialTheme.typography.titleMedium)
                                     Text(
-                                        "${item.type.replaceFirstChar { it.uppercase() }} • ${LifeEngine.formatMoney(item.price, country.symbol)}",
+                                        "${item.type.replaceFirstChar { it.uppercase() }} • ${LifeEngine.formatMoney(localPrice, country)}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = CyberAmber,
                                         fontFamily = MonoFontFamily
@@ -231,7 +259,7 @@ fun AssetsAndPetsScreen(
                                 }
                                 Button(
                                     onClick = { onBuyItem(item) },
-                                    enabled = state.money >= item.price,
+                                    enabled = state.money >= localPrice,
                                     modifier = Modifier.testTag("buy_item_${item.id}")
                                 ) { Text("Buy") }
                             }
@@ -274,6 +302,7 @@ fun AssetsAndPetsScreen(
 
                     item { Text("PET ADOPTION & EXOTIC MARKET", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary) }
                     items(data.pets) { petDef ->
+                        val localPrice = LifeEngine.localPrice(petDef.price, country)
                         ShitLifeCard {
                             Row(
                                 modifier = Modifier
@@ -285,14 +314,14 @@ fun AssetsAndPetsScreen(
                                 Column(Modifier.weight(1f)) {
                                     Text(petDef.name, style = MaterialTheme.typography.titleMedium)
                                     Text(
-                                        "${petDef.species.uppercase()} • Lifespan ${petDef.lifespan}y • ${LifeEngine.formatMoney(petDef.price, country.symbol)}",
+                                        "${petDef.species.uppercase()} • Lifespan ${petDef.lifespan}y • ${LifeEngine.formatMoney(localPrice, country)}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 Button(
                                     onClick = { onAdoptPet(petDef) },
-                                    enabled = state.money >= petDef.price,
+                                    enabled = state.money >= localPrice,
                                     modifier = Modifier.testTag("adopt_pet_${petDef.id}")
                                 ) { Text("Adopt") }
                             }

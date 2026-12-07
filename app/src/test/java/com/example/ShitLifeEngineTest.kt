@@ -5,11 +5,14 @@ import com.example.data.model.GameDataLoader
 import com.example.data.model.GameState
 import com.example.data.model.NpcPerson
 import com.example.data.model.ShitLifeData
+import com.example.engine.BitLifePremiumEngine
 import com.example.engine.ConditionEvaluator
 import com.example.engine.EffectApplier
+import com.example.engine.LifeActionEngine
 import com.example.engine.LifeEngine
 import com.example.engine.SeededRng
 import com.example.engine.UnderworldAndAfterDarkEngine
+import com.example.data.model.OwnedAsset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -45,9 +48,9 @@ class ShitLifeEngineTest {
         assertTrue("Expected >= 30 crimes, got ${data.crimes.size}", data.crimes.size >= 30)
         assertTrue("Expected >= 20 pets, got ${data.pets.size}", data.pets.size >= 20)
         assertTrue("Expected >= 30 traits, got ${data.traits.size}", data.traits.size >= 30)
-        assertTrue("Expected >= 30 activities, got ${data.activities.size}", data.activities.size >= 30)
-        assertTrue("Expected >= 10 countries, got ${data.countries.size}", data.countries.size >= 10)
-        assertTrue("Expected >= 10 relationship types, got ${data.relationships.size}", data.relationships.size >= 10)
+        assertTrue("Expected >= 40 activities, got ${data.activities.size}", data.activities.size >= 40)
+        assertTrue("Expected >= 18 countries, got ${data.countries.size}", data.countries.size >= 18)
+        assertTrue("Expected >= 14 relationship types, got ${data.relationships.size}", data.relationships.size >= 14)
         assertTrue("Expected >= 15 death causes, got ${data.deathCauses.size}", data.deathCauses.size >= 15)
         assertTrue("Expected >= 30 achievements, got ${data.achievements.size}", data.achievements.size >= 30)
         assertTrue("Expected >= 4 syndicates, got ${data.syndicates.size}", data.syndicates.size >= 4)
@@ -55,6 +58,10 @@ class ShitLifeEngineTest {
         assertTrue("Expected >= 12 black market items, got ${data.blackMarket.size}", data.blackMarket.size >= 12)
         assertTrue("Expected >= 3 prison gangs, got ${data.prisonGangs.size}", data.prisonGangs.size >= 3)
         assertTrue("Expected >= 14 after dark actions, got ${data.afterDarkActions.size}", data.afterDarkActions.size >= 14)
+        assertTrue("Expected >= 4 political offices, got ${data.politicalOffices.size}", data.politicalOffices.size >= 4)
+        assertTrue("Expected >= 6 businesses, got ${data.businesses.size}", data.businesses.size >= 6)
+        assertTrue("Expected >= 8 heirlooms, got ${data.heirlooms.size}", data.heirlooms.size >= 8)
+        assertTrue("Expected >= 5 fame actions, got ${data.fameActions.size}", data.fameActions.size >= 5)
 
         // Verify all next_event references point to valid event IDs
         val eventIds = data.events.map { it.id }.toSet()
@@ -69,6 +76,44 @@ class ShitLifeEngineTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun `nation currencies, FX conversion, cost of living, and annual living expenses work accurately`() {
+        for (c in data.countries) {
+            assertTrue("${c.id} fxRate > 0", c.fxRate > 0.0)
+            assertTrue("${c.id} costOfLiving > 0", c.costOfLiving > 0.0)
+            assertTrue("${c.id} salaryScale > 0", c.salaryScale > 0.0)
+            assertTrue("${c.id} monthlyLivingCostUsd > 0", c.monthlyLivingCostUsd > 0.0)
+            assertTrue("${c.id} childCostYearlyUsd > 0", c.childCostYearlyUsd > 0.0)
+        }
+
+        val india = engine.countryFor("in")
+        val japan = engine.countryFor("jp")
+        val switz = engine.countryFor("ch")
+        val nigeria = engine.countryFor("ng")
+
+        assertTrue(LifeEngine.formatMoney(1000.0, india).contains("₹"))
+        assertTrue(LifeEngine.formatMoney(1000.0, japan).contains("¥"))
+        assertTrue(LifeEngine.formatMoney(1000.0, switz).contains("CHF"))
+        assertTrue(LifeEngine.formatMoney(1000.0, nigeria).contains("₦"))
+
+        // Cost of living scales base prices accurately between Switzerland and India
+        assertTrue(LifeEngine.localPrice(1000.0, switz) > LifeEngine.localPrice(1000.0, india) * 3.0)
+
+        // Unemployed adult with a child pays annual living expenses + child costs on Age Up
+        val adult = GameState(
+            seed = 12345L,
+            age = 26,
+            money = 30000.0,
+            countryId = "us",
+            health = 90,
+            relationships = listOf(NpcPerson("c1", "Kid Vance", "child", "Male", 4, 90, true))
+        )
+        val aged = engine.ageUp(adult).state
+        assertTrue("Expected annual living expenses > 0", aged.lastYearLivingCostUsd > 0.0)
+        assertTrue("Expected annual child expenses > 0", aged.lastYearChildCostUsd > 0.0)
+        assertTrue("Unemployed adult should lose money to living expenses", aged.money < adult.money)
     }
 
     @Test
@@ -136,7 +181,7 @@ class ShitLifeEngineTest {
         )
 
         val result = EffectApplier.apply(initial, effect, data)
-        assertEquals(100, result.state.health) // clamped to stats_config max 100
+        assertEquals(100, result.state.health)
         assertEquals(40, result.state.happiness)
         assertEquals(1250.0, result.state.money, 0.01)
         assertEquals(55, result.state.relationships.first().relationship)
@@ -154,11 +199,9 @@ class ShitLifeEngineTest {
             assertEquals(rngA.nextInt(1000), rngB.nextInt(1000))
         }
 
-        // Verify step resume reproduces identical sequence
         val rngResume = SeededRng(424242L, initialStep = rngA.step)
         assertEquals(rngA.nextLong(), rngResume.nextLong())
 
-        // Verify full LifeEngine multi-year simulation determinism
         val draftA = engine.randomizeDraft(987654L)
         val draftB = engine.randomizeDraft(987654L)
         assertEquals(draftA, draftB)
@@ -183,6 +226,117 @@ class ShitLifeEngineTest {
         assertEquals(stateA.health, stateB.health)
         assertEquals(stateA.smarts, stateB.smarts)
         assertEquals(stateA.rngStep, stateB.rngStep)
+    }
+
+    @Test
+    fun `make love and hookup impregnation birth real children on next age up`() {
+        val premium = BitLifePremiumEngine(engine)
+        // Male player + Female partner -> unprotected Make Love can impregnate partner
+        var malePlayer = GameState(
+            seed = 5555L,
+            firstName = "Leo",
+            lastName = "Sterling",
+            gender = "Male",
+            age = 25,
+            health = 90,
+            countryId = "us",
+            relationships = listOf(
+                NpcPerson("p1", "Maya Lin", "partner", "Female", 24, 92, true)
+            )
+        )
+        var impregnated = false
+        for (attempt in 0 until 25) {
+            val out = premium.makeLoveWithNpc(malePlayer, "p1", useProtection = false)
+            malePlayer = out.state
+            if (malePlayer.partnerPregnant) {
+                impregnated = true
+                break
+            }
+        }
+        assertTrue("Unprotected Make Love with fertile partner should achieve pregnancy", impregnated)
+        val beforeKids = malePlayer.livingChildren.size
+        val nextYear = engine.ageUp(malePlayer).state
+        assertFalse("Partner pregnancy should resolve on birth", nextYear.partnerPregnant)
+        assertEquals(beforeKids + 1, nextYear.livingChildren.size)
+
+        // Hookup candidate generation & resolution
+        val (hookupState, candidate) = premium.generateHookupCandidate(nextYear)
+        assertNotNull(candidate)
+        val afterHookup = premium.resolveHookup(hookupState, candidate, useProtection = true).state
+        assertTrue(afterHookup.hookupCount > hookupState.hookupCount)
+    }
+
+    @Test
+    fun `god mode, royalty, politics, business ceo, landlord, fame studio, and heirloom hunt all work`() {
+        val premium = BitLifePremiumEngine(engine)
+        val actions = LifeActionEngine(engine)
+        val base = GameState(
+            seed = 9001L,
+            firstName = "Nova",
+            lastName = "Crown",
+            age = 30,
+            money = 500000.0,
+            health = 70,
+            smarts = 80,
+            looks = 75,
+            fame = 50,
+            educationLevel = 5,
+            countryId = "uk",
+            royalRank = 1,
+            royalRespect = 70,
+            ownedAssets = listOf(
+                OwnedAsset(
+                    instanceId = "prop_1",
+                    defId = "house_suburb",
+                    name = "Suburban House",
+                    category = "Real Estate",
+                    purchasePrice = 320000.0,
+                    currentValue = 320000.0,
+                    condition = 90
+                )
+            )
+        )
+
+        // God Mode self edit
+        val godEdited = premium.godEditSelf(base, 100, 99, 98, 97, 80, 65, "Business").state
+        assertEquals(100, godEdited.health)
+        assertEquals("Business", godEdited.specialTalent)
+
+        // Royalty decree
+        val royalAfter = premium.royalAction(godEdited, "decree").state
+        assertTrue(royalAfter.lifeLog.any { it.title == "Royal Decree" })
+
+        // Politics election & action
+        val office = data.politicalOffices.first()
+        val polState = godEdited.copy(royalRank = -1)
+        val afterCampaign = premium.runForOffice(polState, office).state
+        assertTrue(afterCampaign.money < polState.money)
+
+        // Business CEO start, ageUp profit, and sell
+        val bizDef = data.businesses.first()
+        val started = premium.startBusiness(godEdited, bizDef).state
+        assertNotNull(started.ownedBusiness)
+        val agedBiz = engine.ageUp(started).state
+        assertEquals(1, agedBiz.ownedBusiness?.yearsRunning)
+        val sold = premium.manageBusiness(agedBiz, "sell_company").state
+        assertEquals(null, sold.ownedBusiness)
+
+        // Landlord rent out + annual rental income
+        val rentedOut = premium.landlordAction(godEdited, "prop_1", "toggle_rent").state
+        assertTrue(rentedOut.ownedAssets.first().isRentedOut)
+        val agedLandlord = engine.ageUp(rentedOut).state
+        assertTrue("Landlord should collect rental income on Age Up", agedLandlord.lastYearRentalIncomeUsd > 0.0)
+
+        // Fame Studio
+        val fameAction = data.fameActions.first()
+        val afterFame = premium.performFameAction(godEdited, fameAction).state
+        assertTrue(afterFame.money > godEdited.money)
+
+        // Attic Heirloom Hunt
+        val huntActivity = data.activities.first { it.id == "heirloom_hunt" }
+        val afterHunt = actions.performActivity(godEdited, huntActivity).state
+        assertEquals(godEdited.age, afterHunt.heirloomClaimedAge)
+        assertTrue(afterHunt.ownedItems.any { it.type.equals("Heirloom", ignoreCase = true) })
     }
 
     @Test
@@ -227,7 +381,6 @@ class ShitLifeEngineTest {
         val blocked = uw.performAfterDarkAction(teen, action, useProtection = true)
         assertEquals(0, blocked.state.hookupCount)
 
-        // matureMode = false filters out mature_only events
         val adult = GameState(seed = 8888L, age = 25, money = 20000.0, looks = 85, countryId = "us")
         val matureOn = engine.filterEligibleEvents(adult, matureMode = true)
         val matureOff = engine.filterEligibleEvents(adult, matureMode = false)

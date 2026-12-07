@@ -52,7 +52,8 @@ fun LazyListScope.afterDarkTabContent(
     onToggleProtection: () -> Unit,
     onToggleSpicyAccount: () -> Unit,
     onPostSpicyContent: () -> Unit,
-    onPerformAfterDark: (AfterDarkActionDef, Boolean) -> Unit
+    onPerformAfterDark: (AfterDarkActionDef, Boolean) -> Unit,
+    onOpenHookup: () -> Unit
 ) {
     if (state.age < 18) {
         item {
@@ -77,9 +78,34 @@ fun LazyListScope.afterDarkTabContent(
         return
     }
 
+    // 0. BitLife Hookup Finder (Choose Protected or Unprotected / Impregnate)
+    item {
+        ShitLifeCard(borderColor = HotCrimson) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("HOOKUP FINDER (MAKE LOVE / IMPREGNATE)", style = MaterialTheme.typography.titleSmall, color = HotCrimson)
+                Text(
+                    "Browse local matches, inspect their looks & craziness, and choose Protected or Unprotected intimacy — with real pregnancy & baby outcomes.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(
+                    onClick = onOpenHookup,
+                    enabled = !state.inJail,
+                    colors = ButtonDefaults.buttonColors(containerColor = HotCrimson),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("after_dark_hookup_btn")
+                ) {
+                    Text("Find a Hookup Now")
+                }
+            }
+        }
+    }
+
     // 1. Spicy Creator Studio Card
     item {
-        val estAnnual = (state.spicySubscribers * 6.5).coerceAtMost(2_500_000.0)
+        val estAnnual = (state.spicySubscribers * 1.45 * country.salaryScale * (1.0 - country.taxRate))
+            .coerceAtMost(350_000.0 * country.salaryScale)
         ShitLifeCard(borderColor = VividViolet) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
@@ -92,7 +118,7 @@ fun LazyListScope.afterDarkTabContent(
                         Column {
                             Text("SPICY CREATOR STUDIO (18+)", style = MaterialTheme.typography.titleSmall, color = VividViolet)
                             Text(
-                                if (state.spicyAccountActive) "${"%,d".format(state.spicySubscribers)} Subs • ~${LifeEngine.formatMoney(estAnnual, country.symbol)}/yr"
+                                if (state.spicyAccountActive) "${"%,d".format(state.spicySubscribers)} Subs • ~${LifeEngine.formatMoney(estAnnual, country)}/yr net"
                                 else "Launch a glamour subscription page for tips & yearly income",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -179,7 +205,9 @@ fun LazyListScope.afterDarkTabContent(
         selectedCategory == "All" || it.category == selectedCategory
     }
     items(filtered) { action ->
-        val allowed = !state.inJail && state.age >= action.minAge && state.money >= action.cost
+        val localCost = LifeEngine.localPrice(action.cost, country)
+        val localPayout = action.payout * 0.55 * country.salaryScale
+        val allowed = !state.inJail && state.age >= action.minAge && state.money >= localCost
         ShitLifeCard(borderColor = VividViolet.copy(alpha = 0.45f)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
@@ -190,9 +218,9 @@ fun LazyListScope.afterDarkTabContent(
                     Column(Modifier.weight(1f)) {
                         Text(action.name, style = MaterialTheme.typography.titleSmall)
                         val moneyText = when {
-                            action.payout > 0 && action.cost > 0 -> "Cost ${LifeEngine.formatMoney(action.cost, country.symbol)} • Pays ${LifeEngine.formatMoney(action.payout, country.symbol)}"
-                            action.payout > 0 -> "Pays ${LifeEngine.formatMoney(action.payout, country.symbol)}"
-                            action.cost > 0 -> "Cost ${LifeEngine.formatMoney(action.cost, country.symbol)}"
+                            localPayout > 0 && localCost > 0 -> "Cost ${LifeEngine.formatMoney(localCost, country)} • Pays ${LifeEngine.formatMoney(localPayout, country)}"
+                            localPayout > 0 -> "Pays ${LifeEngine.formatMoney(localPayout, country)}"
+                            localCost > 0 -> "Cost ${LifeEngine.formatMoney(localCost, country)}"
                             else -> "Free"
                         }
                         Text(

@@ -121,7 +121,7 @@ fun LazyListScope.underworldTabContent(
                         ) { Text("Bribe Police") }
                         OutlinedButton(
                             onClick = onLaunderMoney,
-                            enabled = state.money >= 5000.0,
+                            enabled = state.money >= LifeEngine.localPrice(4500.0, country),
                             modifier = Modifier.testTag("btn_launder_money")
                         ) { Text("Launder Cash") }
                         if (state.inSyndicate || state.heat >= 40 || state.criminalRecord) {
@@ -216,7 +216,7 @@ fun LazyListScope.underworldTabContent(
             val activeSyn = data.syndicates.firstOrNull { it.id == state.syndicateId }
             if (activeSyn != null) {
                 val rankTitle = activeSyn.ranks.getOrElse(state.syndicateRank) { "Member" }
-                val yearlyCut = (activeSyn.cutCurve.getOrElse(state.syndicateRank) { 20000.0 }) * country.salaryScale
+                val yearlyCut = (activeSyn.cutCurve.getOrElse(state.syndicateRank) { 20000.0 }) * 0.45 * country.salaryScale
                 item {
                     ShitLifeCard(borderColor = VividViolet) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -227,7 +227,7 @@ fun LazyListScope.underworldTabContent(
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(activeSyn.name.uppercase(), style = MaterialTheme.typography.titleMedium, color = VividViolet)
-                                    Text("Rank: $rankTitle • Yearly Cut: ${LifeEngine.formatMoney(yearlyCut, country.symbol)}", style = MaterialTheme.typography.bodySmall)
+                                    Text("Rank: $rankTitle • Yearly Cut: ${LifeEngine.formatMoney(yearlyCut, country)}", style = MaterialTheme.typography.bodySmall)
                                 }
                                 OutlinedButton(
                                     onClick = onLeaveSyndicate,
@@ -264,7 +264,7 @@ fun LazyListScope.underworldTabContent(
                             Column(Modifier.weight(1f)) {
                                 Text(mission.name, style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    "Payout ~${LifeEngine.formatMoney(mission.payout * country.salaryScale, country.symbol)} • +${mission.standingGain} Rep • +${mission.heatGain}% Heat",
+                                    "Payout ~${LifeEngine.formatMoney(mission.payout * 0.55 * country.salaryScale, country)} • +${mission.standingGain} Rep • +${mission.heatGain}% Heat",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -287,7 +287,7 @@ fun LazyListScope.underworldTabContent(
                 }
                 items(data.syndicates) { syn ->
                     val eligible = !state.inJail && ConditionEvaluator.matches(syn.joinRequirements, state)
-                    val startCut = (syn.cutCurve.firstOrNull() ?: 20000.0) * country.salaryScale
+                    val startCut = (syn.cutCurve.firstOrNull() ?: 20000.0) * 0.45 * country.salaryScale
                     ShitLifeCard(borderColor = VividViolet.copy(alpha = 0.5f)) {
                         Row(
                             modifier = Modifier
@@ -300,7 +300,7 @@ fun LazyListScope.underworldTabContent(
                                 Text(syn.name, style = MaterialTheme.typography.titleMedium)
                                 Text(syn.specialty, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(
-                                    "Starting Cut: ${LifeEngine.formatMoney(startCut, country.symbol)}/yr • Top Rank: ${syn.ranks.lastOrNull() ?: "Boss"}",
+                                    "Starting Cut: ${LifeEngine.formatMoney(startCut, country)}/yr • Top Rank: ${syn.ranks.lastOrNull() ?: "Boss"}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = CyberAmber
                                 )
@@ -331,7 +331,8 @@ fun LazyListScope.underworldTabContent(
                 }
             }
             items(data.blackMarket) { item ->
-                val canAfford = !state.inJail && state.money >= item.price
+                val localPrice = LifeEngine.localPrice(item.price, country)
+                val canAfford = !state.inJail && state.money >= localPrice
                 val stingPct = (item.stingChance * 100).roundToInt()
                 val heatLabel = if (item.heatDelta < 0) "${item.heatDelta}% Heat" else "+${item.heatDelta}% Heat"
                 ShitLifeCard(borderColor = CyberAmber.copy(alpha = 0.4f)) {
@@ -345,7 +346,7 @@ fun LazyListScope.underworldTabContent(
                         Column(Modifier.weight(1f)) {
                             Text(item.name, style = MaterialTheme.typography.titleSmall)
                             Text(
-                                "${LifeEngine.formatMoney(item.price, country.symbol)} • Sting Risk: $stingPct% • $heatLabel",
+                                "${LifeEngine.formatMoney(localPrice, country)} • Sting Risk: $stingPct% • $heatLabel",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -406,8 +407,10 @@ fun LazyListScope.underworldTabContent(
                                     }
                                 }
                             }
+                            val minLoot = crime.payoutMin * 0.65 * country.salaryScale
+                            val maxLoot = crime.payoutMax * 0.65 * country.salaryScale
                             Text(
-                                "Severity ${crime.severity}/5 • ${crime.jailYears}yr risk • Loot ${LifeEngine.formatMoney(crime.payoutMin, country.symbol)}–${LifeEngine.formatMoney(crime.payoutMax, country.symbol)}",
+                                "Severity ${crime.severity}/5 • ${crime.jailYears}yr risk • Loot ${LifeEngine.formatMoney(minLoot, country)}–${LifeEngine.formatMoney(maxLoot, country)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

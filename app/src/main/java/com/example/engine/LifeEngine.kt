@@ -119,6 +119,15 @@ class LifeEngine(val data: ShitLifeData) {
         data.meta.stocks.forEach { prices[it.id] = it.basePrice }
         data.meta.crypto.forEach { prices[it.id] = it.basePrice }
 
+        val isBornRoyal = draft.startAsRoyal && country.monarchy && country.royalTitles.isNotEmpty()
+        val initialRoyalRank = if (isBornRoyal) (country.royalTitles.size - 2).coerceAtLeast(0) else -1
+        val startingCash = if (isBornRoyal) {
+            35000.0 * country.costOfLiving
+        } else {
+            wealth.startingMoney * country.costOfLiving
+        }
+        val royalTitleName = if (isBornRoyal) country.royalTitles.getOrNull(initialRoyalRank) ?: "Royal" else null
+
         var state = GameState(
             seed = draft.seed,
             rngStep = rng.step,
@@ -138,18 +147,29 @@ class LifeEngine(val data: ShitLifeData) {
             happiness = rollStat("happiness"),
             smarts = rollStat("smarts"),
             looks = rollStat("looks"),
-            money = wealth.startingMoney,
+            money = startingCash,
             karma = rollStat("karma"),
-            fame = 0,
+            fame = if (isBornRoyal) 65 else 0,
             stress = rollStat("stress"),
             energy = rollStat("energy"),
-            relationships = family,
+            specialTalent = draft.specialTalent,
+            royalRank = initialRoyalRank,
+            royalRespect = if (isBornRoyal) 75 else 70,
+            relationships = family.map { if (isBornRoyal && (it.role == "mother" || it.role == "father")) it.copy(isRoyal = true, wealth = 98) else it },
             marketPrices = prices,
             lifeLog = listOf(
                 LifeLogEntry(
                     age = 0,
-                    title = "Welcome to ShitLife",
-                    body = "Born in ${country.name} as a ${wealth.name} baby (${draft.traitIds.mapNotNull { id -> data.traits.firstOrNull { it.id == id }?.name }.joinToString(", ")}). Parents: $momName & $dadName.",
+                    title = if (isBornRoyal) "Royal Birth: $royalTitleName!" else "Welcome to ShitLife",
+                    body = buildString {
+                        append("Born in ${country.name} (${country.currency}) ")
+                        if (isBornRoyal) append("into the Royal Family as $royalTitleName! ")
+                        else append("as a ${wealth.name} baby. ")
+                        val traitsText = draft.traitIds.mapNotNull { id -> data.traits.firstOrNull { it.id == id }?.name }.joinToString(", ")
+                        if (traitsText.isNotBlank()) append("Traits: $traitsText. ")
+                        if (draft.specialTalent != "None") append("Talent: ${draft.specialTalent}. ")
+                        append("Parents: $momName & $dadName.")
+                    },
                     category = "life"
                 )
             )
@@ -195,10 +215,18 @@ class LifeEngine(val data: ShitLifeData) {
             deltas += dRes.deltas
         }
 
-        // 3. Allowance during youth
+        // Track yearly nation-accurate cashflow breakdown (stored in canonical USD)
+        var yearGrossIncome = 0.0
+        var yearTaxesPaid = 0.0
+        var yearRentalIncome = 0.0
+        var yearLivingCost = 0.0
+        var yearChildCost = 0.0
+
+        // 3. Allowance during youth (scaled by country cost of living)
         if (state.age in 6..17 && !state.inJail) {
             val tier = data.meta.wealthTiers.firstOrNull { it.id == state.wealthTierId }
-            val allowance = (tier?.allowance ?: 20.0) * 12.0
+            val allowance = (tier?.allowance ?: 12.0) * 12.0 * country.costOfLiving
+            yearGrossIncome += allowance
             state = state.copy(money = state.money + allowance, totalMoneyEarned = state.totalMoneyEarned + allowance)
         }
 
@@ -206,7 +234,88 @@ class LifeEngine(val data: ShitLifeData) {
         state = processEducationYear(state, country, logs, rng)
 
         // 5. Career salary, tax, performance & promotion
-        state = processCareerYear(state, country, logs, rng)
+        val (careerState, careerGross, careerTax) = processCareerYear(state, country, logs, rng)
+        state = careerState
+        yearGrossIncome += careerGross
+        yearTaxesPaid += careerTax
+
+        // 5b. Royalty, Politics & Business CEO yearly ticks
+        if (!state.inJail) {
+            if (state.isRoyal) {
+                val stipend = (26000.0 + state.royalRank * 30000.0) * country.salaryScale * (state.royalRespect / 80.0).coerceIn(0.4, 1.3)
+                yearGrossIncome += stipend
+                state = state.copy(
+                    money = state.money + stipend,
+                    totalMoneyEarned = state.totalMoneyEarned + stipend,
+                    fame = (state.fame + 2).coerceAtMost(100)
+                )
+            }
+            val officeId = state.politicalOfficeId
+            if (officeId != null) {
+                val office = data.politicalOffices.firstOrNull { it.id == officeId }
+                if (office != null) {
+                    val gross = office.salaryUsd * country.salaryScale
+                    val tax = gross * country.taxRate
+                    val net = gross - tax
+                    yearGrossIncome += gross
+                    yearTaxesPaid += tax
+                    val left = (state.politicalYearsLeft - 1).coerceAtLeast(0)
+                    state = state.copy(
+                        money = state.money + net,
+                        totalMoneyEarned = state.totalMoneyEarned + net,
+                        politicalYearsLeft = left,
+                        politicalOfficeId = if (left == 0) null else officeId,
+                        politicalApproval = (state.politicalApproval + rng.nextInt(-5, 6)).coerceIn(5, 100)
+                    )
+                    if (left == 0) {
+                        logs += LifeLogEntry(state.age, "Term Completed", "Your term as ${office.name} ended with ${state.politicalApproval}% approval.", "career")
+                    }
+                }
+            }
+            val biz = state.ownedBusiness
+            if (biz != null) {
+                val def = data.businesses.firstOrNull { it.id == biz.defId }
+                if (def != null) {
+                    val talentMult = if (state.specialTalent == "Business") 1.18 else 1.0
+                    val smartsMult = 0.80 + (state.smarts / 220.0)
+                    val marginDemand = (1.35 - biz.priceMargin * 1.6).coerceIn(0.45, 1.25)
+                    val scaleMult = 1.0 + (biz.staff * 0.07) + (biz.marketingLevel * 0.11)
+                    val volatilitySwing = 1.0 + ((rng.nextDouble() * 2.0 - 1.0) * def.volatility)
+                    val grossRev = def.baseRevenue * country.salaryScale * scaleMult * marginDemand * smartsMult * talentMult * volatilitySwing
+                    val operatingCosts = (def.baseRevenue * 0.72 * country.costOfLiving * (1.0 + biz.staff * 0.055 + biz.marketingLevel * 0.08))
+                    val preTaxProfit = (grossRev - operatingCosts) * (0.65 + biz.priceMargin)
+                    val bizTax = if (preTaxProfit > 0) preTaxProfit * country.taxRate else 0.0
+                    val netProfit = preTaxProfit - bizTax
+                    if (preTaxProfit > 0) {
+                        yearGrossIncome += preTaxProfit
+                        yearTaxesPaid += bizTax
+                    }
+                    val nextVal = (biz.valuation * 0.82 + (netProfit.coerceAtLeast(0.0) * 3.4) + def.startupCost * 0.15 * country.costOfLiving)
+                        .coerceAtLeast(def.startupCost * 0.25 * country.costOfLiving)
+                    val updatedBiz = biz.copy(
+                        lastProfit = netProfit,
+                        valuation = nextVal,
+                        yearsRunning = biz.yearsRunning + 1
+                    )
+                    state = state.copy(
+                        money = state.money + netProfit,
+                        totalMoneyEarned = state.totalMoneyEarned + netProfit.coerceAtLeast(0.0),
+                        ownedBusiness = updatedBiz,
+                        stress = (state.stress + 3).coerceAtMost(100)
+                    )
+                    logs += LifeLogEntry(
+                        state.age,
+                        "${biz.name}: Annual Report",
+                        if (netProfit >= 0) {
+                            "Net profit: +${formatMoney(netProfit, country)} (Valuation: ${formatMoney(nextVal, country)})."
+                        } else {
+                            "Rough fiscal year! Operating loss: ${formatMoney(netProfit, country)}."
+                        },
+                        "money"
+                    )
+                }
+            }
+        }
 
         // 6. Jail countdown & prison gang perks
         if (state.jailYearsLeft > 0) {
@@ -215,7 +324,7 @@ class LifeEngine(val data: ShitLifeData) {
             var prisonHealth = state.health
             var prisonSmarts = state.smarts
             when (state.prisonGangId) {
-                "kitchen_kings" -> prisonCash += 1400.0
+                "kitchen_kings" -> prisonCash += 650.0 * country.costOfLiving
                 "ironweights" -> prisonHealth = (prisonHealth + 2).coerceAtMost(100)
                 "library_lawyers" -> prisonSmarts = (prisonSmarts + 2).coerceAtMost(100)
             }
@@ -232,37 +341,63 @@ class LifeEngine(val data: ShitLifeData) {
             }
         } else {
             // 6b. Underworld syndicate cut, auto-promotion & police heat/raid check
-            state = processUnderworldYear(state, country, logs, rng)
+            val (uwState, synCut) = processUnderworldYear(state, country, logs, rng)
+            state = uwState
+            yearGrossIncome += synCut
         }
 
-        // 7. Assets, rent, mortgage, upkeep, insurance, savings, debt & market tick
-        state = processFinanceAndAssetsYear(state, logs, rng)
+        // 7. Assets, landlord rent, mortgage, upkeep, insurance, savings, debt & market tick
+        val (finState, rentalIncome) = processFinanceAndAssetsYear(state, logs, rng)
+        state = finState
+        yearRentalIncome += rentalIncome
+        yearGrossIncome += rentalIncome
 
-        // 8. Social media & Spicy Creator passive revenue/growth
+        // 7b. Hard-Earned Nation-Specific Annual Cost of Living & Child Upkeep (Ages 18+, not in jail)
+        if (state.age >= 18 && !state.inJail) {
+            val ownsPaidHome = state.ownedAssets.any { it.category == "Real Estate" && it.mortgageRemaining <= 0.0 }
+            val ownsAnyHome = state.ownedAssets.any { it.category == "Real Estate" }
+            val shelterMultiplier = when {
+                ownsPaidHome -> 0.52 // food, utilities, transport, basics (no rent/mortgage)
+                ownsAnyHome -> 0.60  // paying mortgage separately
+                state.rentedAssetId != null -> 0.60 // paying lease rent separately
+                else -> 1.0          // full local rent + groceries + utilities + transport
+            }
+            yearLivingCost = country.monthlyLivingCostUsd * 12.0 * shelterMultiplier
+            val minorKids = state.livingChildren.count { it.age < 18 }
+            yearChildCost = minorKids * country.childCostYearlyUsd
+            val totalMandatoryExpenses = yearLivingCost + yearChildCost
+            state = state.copy(money = state.money - totalMandatoryExpenses)
+        }
+
+        // 8. Social media & Spicy Creator realistic passive revenue/growth
         if (state.socialMediaFollowers > 0 || state.fame >= 15) {
-            val growth = ((state.fame * 45) + rng.nextInt(10, 250)).toLong()
+            val growth = ((state.fame * 35) + rng.nextInt(10, 220)).toLong()
             state = state.copy(socialMediaFollowers = state.socialMediaFollowers + growth)
         }
         if (state.spicyAccountActive && state.age >= 18 && !state.inJail) {
-            val subGain = ((state.looks * 4) + (state.fame * 18) + rng.nextInt(25, 180)).toLong()
+            val subGain = ((state.looks * 3) + (state.fame * 14) + rng.nextInt(15, 140)).toLong()
             val nextSubs = state.spicySubscribers + subGain
-            val yearlySpicyIncome = (nextSubs * 6.5).coerceAtMost(2_500_000.0)
+            val grossSpicy = (nextSubs * 1.45 * country.salaryScale).coerceAtMost(350_000.0 * country.salaryScale)
+            val spicyTax = grossSpicy * country.taxRate
+            val netSpicy = grossSpicy - spicyTax
+            yearGrossIncome += grossSpicy
+            yearTaxesPaid += spicyTax
             state = state.copy(
                 spicySubscribers = nextSubs,
-                money = state.money + yearlySpicyIncome,
-                totalMoneyEarned = state.totalMoneyEarned + yearlySpicyIncome
+                money = state.money + netSpicy,
+                totalMoneyEarned = state.totalMoneyEarned + netSpicy
             )
-            if (yearlySpicyIncome >= 5000.0) {
+            if (netSpicy >= 2500.0 * country.costOfLiving) {
                 logs += LifeLogEntry(
                     state.age,
                     "Spicy Creator Payout",
-                    "Your $nextSubs subscribers generated ${formatMoney(yearlySpicyIncome, country.symbol)} this year.",
+                    "Your $nextSubs subscribers netted ${formatMoney(netSpicy, country)} after taxes this year.",
                     "money"
                 )
             }
         }
 
-        // 9. Pregnancy birth check
+        // 9. Self-Pregnancy & Partner/Fling Pregnancy Birth Checks
         if (state.statuses.contains("pregnant")) {
             val babyGender = rng.pick(data.meta.genders)
             val babyName = "${pickFirstName(rng, babyGender)} ${state.lastName}"
@@ -274,15 +409,51 @@ class LifeEngine(val data: ShitLifeData) {
                 age = 0,
                 relationship = 90,
                 isAlive = true,
-                wealth = 0
+                wealth = 0,
+                looks = rng.nextInt(45, 95)
             )
+            val coParentNote = state.pregnantByName?.let { " with $it" } ?: ""
             state = state.copy(
                 statuses = state.statuses - "pregnant",
+                pregnantByName = null,
                 relationships = state.relationships + baby,
                 happiness = (state.happiness + 12).coerceAtMost(100)
             )
-            logs += LifeLogEntry(state.age, "A Baby Was Born!", "Welcome to the world, $babyName! Your sleep schedule will never recover.", "love")
+            logs += LifeLogEntry(state.age, "A Baby Was Born!", "You gave birth to $babyName$coParentNote! Annual child expenses will apply until age 18.", "love")
         }
+        if (state.partnerPregnant) {
+            val babyGender = rng.pick(data.meta.genders)
+            val babyName = "${pickFirstName(rng, babyGender)} ${state.lastName}"
+            val motherName = state.pregnantPartnerName ?: "Your partner"
+            val baby = NpcPerson(
+                id = "npc_child_p_${state.age}_${rng.nextInt(9999)}",
+                name = babyName,
+                role = "child",
+                gender = babyGender,
+                age = 0,
+                relationship = 88,
+                isAlive = true,
+                wealth = 0,
+                looks = rng.nextInt(45, 95)
+            )
+            state = state.copy(
+                partnerPregnant = false,
+                pregnantPartnerId = null,
+                pregnantPartnerName = null,
+                relationships = state.relationships + baby,
+                happiness = (state.happiness + 12).coerceAtMost(100)
+            )
+            logs += LifeLogEntry(state.age, "$motherName Gave Birth!", "$motherName gave birth to your child, $babyName! Congrats, parent.", "love")
+        }
+
+        // Persist yearly cashflow breakdown
+        state = state.copy(
+            lastYearIncomeUsd = yearGrossIncome,
+            lastYearTaxesUsd = yearTaxesPaid,
+            lastYearLivingCostUsd = yearLivingCost,
+            lastYearChildCostUsd = yearChildCost,
+            lastYearRentalIncomeUsd = yearRentalIncome
+        )
 
         // 10. Age up NPCs & Pets (plus natural deaths & parent inheritance)
         state = ageUpPeopleAndPets(state, logs, rng)
@@ -306,7 +477,7 @@ class LifeEngine(val data: ShitLifeData) {
             state = state.copy(
                 isAlive = false,
                 deathCause = deathCause,
-                lifeLog = logs + LifeLogEntry(state.age, "Died at Age ${state.age}", "Cause of death: $deathCause. Net worth at death: ${formatMoney(state.calculateNetWorth(), country.symbol)}.", "death"),
+                lifeLog = logs + LifeLogEntry(state.age, "Died at Age ${state.age}", "Cause of death: $deathCause. Net worth at death: ${formatMoney(state.calculateNetWorth(), country)}.", "death"),
                 rngStep = rng.step
             )
             state = checkAchievementsAndBucketList(state)
@@ -422,7 +593,7 @@ class LifeEngine(val data: ShitLifeData) {
                 LifeLogEntry(
                     age = child.age,
                     title = "Generation ${deadState.generation + 1} Legacy",
-                    body = "Continuing as $first $last after ${deadState.fullName}'s passing. Inherited ${formatMoney(inherited, country.symbol)} after estate taxes.",
+                    body = "Continuing as $first $last after ${deadState.fullName}'s passing. Inherited ${formatMoney(inherited, country)} after estate taxes.",
                     category = "money"
                 )
             )
@@ -572,15 +743,21 @@ class LifeEngine(val data: ShitLifeData) {
         country: CountryDef,
         logs: MutableList<LifeLogEntry>,
         rng: SeededRng
-    ): GameState {
+    ): Triple<GameState, Double, Double> {
         var state = initial
-        if (state.inJail) return state
+        var grossTotal = 0.0
+        var taxTotal = 0.0
+        if (state.inJail) return Triple(state, 0.0, 0.0)
 
-        // Side hustle income
+        // Side hustle income (realistic part-time hustle)
         if (state.sideHustleId != null) {
             val sh = data.careers.firstOrNull { it.id == state.sideHustleId }
             if (sh != null) {
-                val sidePay = ((sh.salaryCurve.firstOrNull() ?: 12000.0) * 0.45 * country.salaryScale) * (1.0 - country.taxRate)
+                val sideGross = (sh.salaryCurve.firstOrNull() ?: 12000.0) * 0.32 * country.salaryScale
+                val sideTax = sideGross * country.taxRate
+                val sidePay = sideGross - sideTax
+                grossTotal += sideGross
+                taxTotal += sideTax
                 state = state.copy(
                     money = state.money + sidePay,
                     totalMoneyEarned = state.totalMoneyEarned + sidePay,
@@ -589,42 +766,55 @@ class LifeEngine(val data: ShitLifeData) {
             }
         }
 
-        // Retirement pension
+        // Retirement pension (scaled realistically by nation)
         if (state.isRetired) {
-            val pension = 24000.0 * country.salaryScale
+            val pension = 20000.0 * country.salaryScale
+            grossTotal += pension
             state = state.copy(money = state.money + pension, totalMoneyEarned = state.totalMoneyEarned + pension)
-            return state
+            return Triple(state, grossTotal, taxTotal)
         }
 
-        val careerId = state.currentCareerId ?: return state
-        val career = data.careers.firstOrNull { it.id == careerId } ?: return state
+        val careerId = state.currentCareerId ?: return Triple(state, grossTotal, taxTotal)
+        val career = data.careers.firstOrNull { it.id == careerId } ?: return Triple(state, grossTotal, taxTotal)
 
-        val netPay = state.salary * (1.0 - country.taxRate)
+        val grossPay = state.salary
+        val taxPaid = grossPay * country.taxRate
+        val netPay = grossPay - taxPaid
+        grossTotal += grossPay
+        taxTotal += taxPaid
+
+        val talentBonus = when {
+            state.specialTalent == "Music" && career.category == "Entertainment" -> 5
+            state.specialTalent == "Acting" && career.category == "Entertainment" -> 5
+            state.specialTalent == "Sports" && career.category == "Sports" -> 6
+            state.specialTalent == "Business" && career.category in listOf("Finance", "Corporate") -> 5
+            else -> 0
+        }
         val perfDecay = (career.performanceDecay * 3.0).roundToInt()
-        var nextPerf = (state.jobPerformance - perfDecay + rng.nextInt(-3, 6)).coerceIn(0, 100)
+        var nextPerf = (state.jobPerformance - perfDecay + talentBonus + rng.nextInt(-3, 5)).coerceIn(0, 100)
         var nextRank = state.careerRank
         var nextSalary = state.salary
         val years = state.yearsInCareer + 1
 
-        // Auto raise / promotion check
-        if (nextPerf >= 84 && years % 2 == 0 && nextRank < career.promotionPath.lastIndex) {
+        // Harder, realistic promotion cadence
+        if (nextPerf >= 86 && years % 2 == 0 && nextRank < career.promotionPath.lastIndex) {
             nextRank++
             nextSalary = career.salaryCurve[nextRank] * country.salaryScale
-            nextPerf = 70
+            nextPerf = 68
             logs += LifeLogEntry(
                 state.age,
                 "Promoted to ${career.promotionPath[nextRank]}!",
-                "Your grind paid off. New salary: ${formatMoney(nextSalary, country.symbol)}/yr.",
+                "Your hard grind paid off. New salary: ${formatMoney(nextSalary, country)}/yr.",
                 "career"
             )
-        } else if (nextPerf >= 72 && rng.nextDouble() < 0.35) {
-            nextSalary *= 1.04
+        } else if (nextPerf >= 75 && rng.nextDouble() < 0.30) {
+            nextSalary *= 1.03
         }
 
         // Layoff / firing check
         if (nextPerf <= 15 && rng.nextDouble() < 0.5) {
             logs += LifeLogEntry(state.age, "Fired!", "Your boss terminated you from ${career.name} due to tanking performance.", "career")
-            return state.copy(
+            val fired = state.copy(
                 money = state.money + netPay * 0.5,
                 currentCareerId = null,
                 careerRank = 0,
@@ -633,9 +823,10 @@ class LifeEngine(val data: ShitLifeData) {
                 happiness = (state.happiness - 12).coerceAtLeast(0),
                 stress = (state.stress + 12).coerceAtMost(100)
             )
+            return Triple(fired, grossTotal * 0.5, taxTotal * 0.5)
         }
 
-        return state.copy(
+        val updated = state.copy(
             money = state.money + netPay,
             totalMoneyEarned = state.totalMoneyEarned + netPay,
             jobPerformance = nextPerf,
@@ -643,6 +834,7 @@ class LifeEngine(val data: ShitLifeData) {
             salary = nextSalary,
             yearsInCareer = years
         )
+        return Triple(updated, grossTotal, taxTotal)
     }
 
     private fun processUnderworldYear(
@@ -650,25 +842,27 @@ class LifeEngine(val data: ShitLifeData) {
         country: CountryDef,
         logs: MutableList<LifeLogEntry>,
         rng: SeededRng
-    ): GameState {
+    ): Pair<GameState, Double> {
         var state = initial
-        // Yearly syndicate cut & auto-promotion
+        var synIncome = 0.0
         val synId = state.syndicateId
         if (synId != null) {
             val syn = data.syndicates.firstOrNull { it.id == synId }
             if (syn != null) {
                 val safeRank = state.syndicateRank.coerceIn(0, max(0, syn.cutCurve.lastIndex))
-                val yearlyCut = (syn.cutCurve.getOrNull(safeRank) ?: 20000.0) * country.salaryScale
+                val yearlyCut = (syn.cutCurve.getOrNull(safeRank) ?: 15000.0) * 0.45 * country.salaryScale
+                synIncome = yearlyCut
                 var nextRank = safeRank
-                var nextStanding = (state.syndicateStanding + rng.nextInt(3, 9)).coerceAtMost(100)
+                var nextStanding = (state.syndicateStanding + rng.nextInt(3, 8)).coerceAtMost(100)
                 if (nextStanding >= 85 && nextRank < syn.ranks.lastIndex) {
                     nextRank++
                     nextStanding = 25
                     val newTitle = syn.ranks[nextRank]
+                    val nextCut = (syn.cutCurve.getOrNull(nextRank) ?: yearlyCut) * 0.45 * country.salaryScale
                     logs += LifeLogEntry(
                         state.age,
                         "Syndicate Promotion: $newTitle",
-                        "You rose to $newTitle in ${syn.name}! Your yearly cut jumped to ${formatMoney((syn.cutCurve.getOrNull(nextRank) ?: yearlyCut) * country.salaryScale, country.symbol)}.",
+                        "You rose to $newTitle in ${syn.name}! Yearly cut: ${formatMoney(nextCut, country)}.",
                         "crime"
                     )
                 }
@@ -687,15 +881,15 @@ class LifeEngine(val data: ShitLifeData) {
             val scannerReduction = if (state.ownedItems.any { it.defId == "police_scanner" }) 0.08 else 0.0
             val raidChance = (((state.heat - 55) / 160.0) - scannerReduction).coerceIn(0.05, 0.45)
             if (rng.nextDouble() < raidChance) {
-                val seized = (state.money * 0.15).coerceAtLeast(5000.0)
+                val seized = (state.money * 0.18).coerceAtLeast(localPrice(3500.0, country))
                 val years = rng.nextInt(2, 7)
                 logs += LifeLogEntry(
                     state.age,
                     "FEDERAL POLICE RAID!",
-                    "Your notoriety (${state.heat}% Heat) triggered a dawn raid! Seized ${formatMoney(seized, country.symbol)} and sentenced you to $years years.",
+                    "Your notoriety (${state.heat}% Heat) triggered a dawn raid! Seized ${formatMoney(seized, country)} and sentenced you to $years years.",
                     "crime"
                 )
-                return state.copy(
+                val raided = state.copy(
                     money = state.money - seized,
                     jailYearsLeft = years,
                     bailAmount = seized * 1.8,
@@ -706,25 +900,27 @@ class LifeEngine(val data: ShitLifeData) {
                     happiness = (state.happiness - 18).coerceAtLeast(0),
                     stress = (state.stress + 20).coerceAtMost(100)
                 )
+                return raided to synIncome
             }
         }
         val cooledHeat = (state.heat - 6).coerceAtLeast(0)
-        return state.copy(heat = cooledHeat)
+        return state.copy(heat = cooledHeat) to synIncome
     }
 
     private fun processFinanceAndAssetsYear(
         initial: GameState,
         logs: MutableList<LifeLogEntry>,
         rng: SeededRng
-    ): GameState {
-        var state = initial
+    ): Pair<GameState, Double> {
+        val state = initial
         var cash = state.money
+        var totalRentalIncome = 0.0
         val country = countryFor(state.countryId)
 
-        // Savings interest 4.2%
-        val newSavings = state.bankSavings * 1.042
-        // Loan interest 7.5% & auto minimum payment
-        var newLoan = state.loanBalance * 1.075
+        // Savings interest 3.8%
+        val newSavings = state.bankSavings * 1.038
+        // Loan interest 8.0% & auto minimum payment
+        var newLoan = state.loanBalance * 1.08
         if (newLoan > 0 && cash > 0) {
             val pay = (newLoan * 0.12).coerceAtMost(cash)
             cash -= pay
@@ -747,25 +943,30 @@ class LifeEngine(val data: ShitLifeData) {
             cash -= pay
             newCc -= pay
         }
-        // Health insurance yearly premium
+        // Health insurance yearly premium (nation-scaled)
         if (state.hasHealthInsurance) {
             cash -= (country.healthcareCost * 0.35)
         }
-        // Rent
+        // Rented apartment/home (nation CoL scaled)
         if (state.rentedAssetId != null) {
             val rentedDef = data.assets.firstOrNull { it.id == state.rentedAssetId }
             if (rentedDef != null) {
-                cash -= rentedDef.rentMonthly * 12.0
+                cash -= localPrice(rentedDef.rentMonthly, country) * 12.0
             }
         }
 
-        // Owned assets upkeep, depreciation/appreciation, mortgage, insurance
+        // Owned assets upkeep, Landlord tenant rent, depreciation/appreciation, mortgage, insurance
         val updatedAssets = state.ownedAssets.map { asset ->
             val def = data.assets.firstOrNull { it.id == asset.defId }
             val dep = def?.depreciation ?: 0.05
-            val upkeep = def?.upkeep ?: 500.0
-            val ins = if (asset.isInsured) (def?.insuranceYearly ?: 400.0) else 0.0
+            val upkeep = localPrice(def?.upkeep ?: 500.0, country)
+            val ins = if (asset.isInsured) localPrice(def?.insuranceYearly ?: 400.0, country) else 0.0
             cash -= (upkeep + ins)
+            if (asset.isRentedOut && asset.monthlyTenantRent > 0.0) {
+                val annualRent = asset.monthlyTenantRent * 12.0 * 0.88 // net of vacancy/minor repairs
+                cash += annualRent
+                totalRentalIncome += annualRent
+            }
             var mort = asset.mortgageRemaining
             if (mort > 0) {
                 mort *= 1.055
@@ -798,14 +999,14 @@ class LifeEngine(val data: ShitLifeData) {
 
         // Credit score adjustment
         val scoreDelta = when {
-            cash < 0 || newCc > 10000 -> -25
-            newLoan == 0.0 && newCc == 0.0 && cash > 5000 -> 10
+            cash < 0 || newCc > localPrice(10000.0, country) -> -25
+            newLoan == 0.0 && newCc == 0.0 && cash > localPrice(4000.0, country) -> 10
             else -> 3
         }
         val nextScore = (state.creditScore + scoreDelta).coerceIn(300, 850)
 
-        if (cash < -25000) {
-            logs += LifeLogEntry(state.age, "Debt Spiral Warning", "Your cash balance is deeply negative (${formatMoney(cash, country.symbol)}). Consider selling assets or filing bankruptcy in Finance.", "money")
+        if (cash < -localPrice(20000.0, country)) {
+            logs += LifeLogEntry(state.age, "Debt Spiral Warning", "Your cash balance is deeply negative (${formatMoney(cash, country)}). Consider selling assets or filing bankruptcy in Finance.", "money")
         }
 
         return state.copy(
@@ -816,8 +1017,9 @@ class LifeEngine(val data: ShitLifeData) {
             creditCardDebt = newCc,
             creditScore = nextScore,
             ownedAssets = updatedAssets,
-            marketPrices = nextPrices
-        )
+            marketPrices = nextPrices,
+            totalMoneyEarned = state.totalMoneyEarned + totalRentalIncome
+        ) to totalRentalIncome
     }
 
     private fun ageUpPeopleAndPets(
@@ -841,12 +1043,12 @@ class LifeEngine(val data: ShitLifeData) {
             if (rng.nextDouble() < deathProb) {
                 happiness = (happiness - 14).coerceAtLeast(0)
                 if (npc.role == "mother" || npc.role == "father" || npc.role == "grandparent") {
-                    val inheritance = (npc.wealth * rng.nextInt(150, 900)).toDouble()
+                    val inheritance = (npc.wealth * rng.nextInt(90, 520)).toDouble() * country.costOfLiving
                     cash += inheritance
                     logs += LifeLogEntry(
                         initial.age,
                         "${npc.name} Passed Away",
-                        "Your ${npc.role} passed away at age $nextAge. You inherited ${formatMoney(inheritance, country.symbol)}.",
+                        "Your ${npc.role} passed away at age $nextAge. You inherited ${formatMoney(inheritance, country)}.",
                         "death"
                     )
                 } else {
@@ -862,7 +1064,7 @@ class LifeEngine(val data: ShitLifeData) {
         val nextPets = initial.pets.map { pet ->
             if (!pet.isAlive) return@map pet
             val def = data.pets.firstOrNull { it.id == pet.defId }
-            cash -= (def?.upkeep ?: 200.0)
+            cash -= localPrice(def?.upkeep ?: 200.0, country)
             val nextAge = pet.age + 1
             val dieProb = if (nextAge >= pet.maxLifespan) 0.45 else 0.02
             if (rng.nextDouble() < dieProb || pet.health <= 0) {
@@ -914,13 +1116,35 @@ class LifeEngine(val data: ShitLifeData) {
     }
 
     companion object {
+        /**
+         * Scales any base USD price to the character's active nation cost of living (in canonical USD).
+         */
+        fun localPrice(baseUsd: Double, country: CountryDef): Double {
+            if (baseUsd <= 0.0) return 0.0
+            return (baseUsd * country.costOfLiving).coerceAtLeast(1.0)
+        }
+
+        /**
+         * Formats a canonical USD amount into the character's active nation currency using real FX rate.
+         */
+        fun formatMoney(usdAmount: Double, country: CountryDef): String {
+            val localAmount = usdAmount * country.fxRate
+            val absVal = abs(localAmount)
+            val prefix = if (localAmount < 0) "-${country.symbol}" else country.symbol
+            return when {
+                absVal >= 1_000_000_000_000 -> "$prefix${"%.2f".format(absVal / 1_000_000_000_000)}T"
+                absVal >= 1_000_000_000 -> "$prefix${"%.2f".format(absVal / 1_000_000_000)}B"
+                absVal >= 10_000_000 -> "$prefix${"%.2f".format(absVal / 1_000_000)}M"
+                else -> "$prefix${"%,.0f".format(absVal)}"
+            }
+        }
+
         fun formatMoney(amount: Double, symbol: String = "$"): String {
             val absVal = abs(amount)
             val prefix = if (amount < 0) "-$symbol" else symbol
             return when {
                 absVal >= 1_000_000_000 -> "$prefix${"%.2f".format(absVal / 1_000_000_000)}B"
-                absVal >= 1_000_000 -> "$prefix${"%.2f".format(absVal / 1_000_000)}M"
-                absVal >= 10_000 -> "$prefix${"%,.0f".format(absVal)}"
+                absVal >= 10_000_000 -> "$prefix${"%.2f".format(absVal / 1_000_000)}M"
                 else -> "$prefix${"%,.0f".format(absVal)}"
             }
         }

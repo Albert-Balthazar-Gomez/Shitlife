@@ -7,12 +7,13 @@
     "orientations": ["Straight", "Gay", "Bisexual", "Asexual", "Pansexual"],
     "races": ["Black", "East Asian", "Hispanic/Latino", "Indigenous", "Middle Eastern", "Mixed", "South Asian", "White"],
     "wealth_tiers": [
-      { "id": "broke", "name": "Dead Broke", "starting_money": 0, "allowance": 5, "family_wealth": 10 },
-      { "id": "working", "name": "Working Class", "starting_money": 100, "allowance": 25, "family_wealth": 35 },
-      { "id": "middle", "name": "Middle Class", "starting_money": 500, "allowance": 80, "family_wealth": 60 },
-      { "id": "upper", "name": "Upper Class", "starting_money": 2500, "allowance": 350, "family_wealth": 85 },
-      { "id": "trust_fund", "name": "Trust Fund Baby", "starting_money": 25000, "allowance": 2000, "family_wealth": 100 }
+      { "id": "broke", "name": "Dead Broke", "starting_money": 0, "allowance": 3, "family_wealth": 10 },
+      { "id": "working", "name": "Working Class", "starting_money": 40, "allowance": 12, "family_wealth": 32 },
+      { "id": "middle", "name": "Middle Class", "starting_money": 200, "allowance": 35, "family_wealth": 58 },
+      { "id": "upper", "name": "Upper Class", "starting_money": 1200, "allowance": 120, "family_wealth": 82 },
+      { "id": "trust_fund", "name": "Trust Fund Baby", "starting_money": 9500, "allowance": 450, "family_wealth": 100 }
     ],
+    "special_talents": ["None", "Crime", "Music", "Sports", "Acting", "Business", "Mafia"],
     "religions": ["Atheist", "Agnostic", "Christian", "Muslim", "Hindu", "Buddhist", "Jewish", "Sikh", "Spiritual", "Pastafarian"],
     "political_affiliations": ["Apolitical", "Progressive", "Liberal", "Moderate", "Conservative", "Libertarian", "Anarchist", "Chaos Agent"],
     "majors": ["Computer Science", "Business", "Biology", "Pre-Law", "Economics", "Psychology", "Art History", "Communications", "Engineering", "Finance", "Nursing", "Film Studies", "Philosophy", "Criminal Justice"],
@@ -81,20 +82,24 @@
     ]
   },
   "countries": [
-    { "id": "us", "name": "United States", "currency": "USD", "symbol": "$", "salary_scale": 1.15, "tax_rate": 0.24, "healthcare_cost": 4500, "college_cost": 18000, "laws": { "drinking_age": 21, "driving_age": 16, "gambling_legal": true, "prison_strictness": 1.2, "free_healthcare": false } },
-    { "id": "uk", "name": "United Kingdom", "currency": "GBP", "symbol": "£", "salary_scale": 1.0, "tax_rate": 0.26, "healthcare_cost": 150, "college_cost": 9500, "laws": { "drinking_age": 18, "driving_age": 17, "gambling_legal": true, "prison_strictness": 1.0, "free_healthcare": true } },
-    { "id": "ca", "name": "Canada", "currency": "CAD", "symbol": "C$", "salary_scale": 1.02, "tax_rate": 0.27, "healthcare_cost": 100, "college_cost": 7500, "laws": { "drinking_age": 19, "driving_age": 16, "gambling_legal": true, "prison_strictness": 0.9, "free_healthcare": true } },
-    { "id": "jp", "name": "Japan", "currency": "JPY", "symbol": "¥", "salary_scale": 0.95, "tax_rate": 0.25, "healthcare_cost": 400, "college_cost": 6500, "laws": { "drinking_age": 20, "driving_age": 18, "gambling_legal": false, "prison_strictness": 1.35, "free_healthcare": true } },
-    { "id": "de", "name": "Germany", "currency": "EUR", "symbol": "€", "salary_scale": 1.05, "tax_rate": 0.32, "healthcare_cost": 200, "college_cost": 800, "laws": { "drinking_age": 16, "driving_age": 18, "gambling_legal": true, "prison_strictness": 0.85, "free_healthcare": true } },
-    { "id": "au", "name": "Australia", "currency": "AUD", "symbol": "A$", "salary_scale": 1.08, "tax_rate": 0.26, "healthcare_cost": 250, "college_cost": 8500, "laws": { "drinking_age": 18, "driving_age": 16, "gambling_legal": true, "prison_strictness": 0.95, "free_healthcare": true } },
-    { "id": "br", "name": "Brazil", "currency": "BRL", "symbol": "R$", "salary_scale": 0.55, "tax_rate": 0.22, "healthcare_cost": 350, "college_cost": 2500, "laws": { "drinking_age": 18, "driving_age": 18, "gambling_legal": false, "prison_strictness": 1.1, "free_healthcare": true } },
-    { "id": "fr", "name": "France", "currency": "EUR", "symbol": "€", "salary_scale": 0.98, "tax_rate": 0.31, "healthcare_cost": 180, "college_cost": 900, "laws": { "drinking_age": 18, "driving_age": 18, "gambling_legal": true, "prison_strictness": 0.9, "free_healthcare": true } },
-    { "id": "kr", "name": "South Korea", "currency": "KRW", "symbol": "₩", "salary_scale": 0.92, "tax_rate": 0.23, "healthcare_cost": 350, "college_cost": 6000, "laws": { "drinking_age": 19, "driving_age": 18, "gambling_legal": false, "prison_strictness": 1.25, "free_healthcare": true } },
-    { "id": "mx", "name": "Mexico", "currency": "MXN", "symbol": "MX$", "salary_scale": 0.52, "tax_rate": 0.20, "healthcare_cost": 500, "college_cost": 2200, "laws": { "drinking_age": 18, "driving_age": 18, "gambling_legal": true, "prison_strictness": 1.05, "free_healthcare": false } },
-    { "id": "se", "name": "Sweden", "currency": "SEK", "symbol": "kr", "salary_scale": 1.04, "tax_rate": 0.36, "healthcare_cost": 120, "college_cost": 0, "laws": { "drinking_age": 18, "driving_age": 18, "gambling_legal": true, "prison_strictness": 0.7, "free_healthcare": true } },
-    { "id": "in", "name": "India", "currency": "INR", "symbol": "₹", "salary_scale": 0.45, "tax_rate": 0.18, "healthcare_cost": 400, "college_cost": 1800, "laws": { "drinking_age": 21, "driving_age": 18, "gambling_legal": false, "prison_strictness": 1.15, "free_healthcare": false } },
-    { "id": "es", "name": "Spain", "currency": "EUR", "symbol": "€", "salary_scale": 0.85, "tax_rate": 0.28, "healthcare_cost": 150, "college_cost": 1600, "laws": { "drinking_age": 18, "driving_age": 18, "gambling_legal": true, "prison_strictness": 0.85, "free_healthcare": true } },
-    { "id": "ng", "name": "Nigeria", "currency": "NGN", "symbol": "₦", "salary_scale": 0.42, "tax_rate": 0.16, "healthcare_cost": 450, "college_cost": 1400, "laws": { "drinking_age": 18, "driving_age": 18, "gambling_legal": true, "prison_strictness": 1.2, "free_healthcare": false } }
+    { "id": "us", "name": "United States", "currency": "USD", "symbol": "$", "fx_rate": 1.0, "salary_scale": 1.0, "cost_of_living": 1.0, "monthly_living_cost_usd": 2450, "child_cost_yearly_usd": 8200, "tax_rate": 0.24, "healthcare_cost": 4800, "college_cost": 18500, "monarchy": false, "royal_titles": [], "laws": { "drinking_age": 21, "driving_age": 16, "gambling_legal": true, "prison_strictness": 1.2, "free_healthcare": false } },
+    { "id": "uk", "name": "United Kingdom", "currency": "GBP", "symbol": "£", "fx_rate": 0.79, "salary_scale": 0.78, "cost_of_living": 0.84, "monthly_living_cost_usd": 2050, "child_cost_yearly_usd": 6200, "tax_rate": 0.28, "healthcare_cost": 150, "college_cost": 11500, "monarchy": true, "royal_titles": ["Baron/Baroness", "Viscount", "Earl/Countess", "Duke/Duchess", "Prince/Princess", "King/Queen"], "laws": { "drinking_age": 18, "driving_age": 17, "gambling_legal": true, "prison_strictness": 1.0, "free_healthcare": true } },
+    { "id": "ca", "name": "Canada", "currency": "CAD", "symbol": "C$", "fx_rate": 1.39, "salary_scale": 0.85, "cost_of_living": 0.80, "monthly_living_cost_usd": 1950, "child_cost_yearly_usd": 5800, "tax_rate": 0.28, "healthcare_cost": 120, "college_cost": 7200, "monarchy": false, "royal_titles": [], "laws": { "drinking_age": 19, "driving_age": 16, "gambling_legal": true, "prison_strictness": 0.9, "free_healthcare": true } },
+    { "id": "jp", "name": "Japan", "currency": "JPY", "symbol": "¥", "fx_rate": 152.0, "salary_scale": 0.62, "cost_of_living": 0.64, "monthly_living_cost_usd": 1480, "child_cost_yearly_usd": 4400, "tax_rate": 0.26, "healthcare_cost": 380, "college_cost": 5800, "monarchy": true, "royal_titles": ["Imperial Noble", "Prince/Princess", "Crown Prince/Princess", "Emperor/Empress"], "laws": { "drinking_age": 20, "driving_age": 18, "gambling_legal": false, "prison_strictness": 1.35, "free_healthcare": true } },
+    { "id": "de", "name": "Germany", "currency": "EUR", "symbol": "€", "fx_rate": 0.92, "salary_scale": 0.82, "cost_of_living": 0.76, "monthly_living_cost_usd": 1820, "child_cost_yearly_usd": 4900, "tax_rate": 0.34, "healthcare_cost": 220, "college_cost": 650, "monarchy": false, "royal_titles": [], "laws": { "drinking_age": 16, "driving_age": 18, "gambling_legal": true, "prison_strictness": 0.85, "free_healthcare": true } },
+    { "id": "au", "name": "Australia", "currency": "AUD", "symbol": "A$", "fx_rate": 1.54, "salary_scale": 0.92, "cost_of_living": 0.88, "monthly_living_cost_usd": 2150, "child_cost_yearly_usd": 6400, "tax_rate": 0.27, "healthcare_cost": 250, "college_cost": 8200, "monarchy": false, "royal_titles": [], "laws": { "drinking_age": 18, "driving_age": 16, "gambling_legal": true, "prison_strictness": 0.95, "free_healthcare": true } },
+    { "id": "ch", "name": "Switzerland", "currency": "CHF", "symbol": "CHF ", "fx_rate": 0.88, "salary_scale": 1.32, "cost_of_living": 1.28, "monthly_living_cost_usd": 3350, "child_cost_yearly_usd": 9800, "tax_rate": 0.22, "healthcare_cost": 1600, "college_cost": 1600, "monarchy": false, "royal_titles": [], "laws": { "drinking_age": 16, "driving_age": 18, "gambling_legal": true, "prison_strictness": 0.8, "free_healthcare": false } },
+    { "id": "sg", "name": "Singapore", "currency": "SGD", "symbol": "S$", "fx_rate": 1.34, "salary_scale": 0.98, "cost_of_living": 0.96, "monthly_living_cost_usd": 2380, "child_cost_yearly_usd": 6900, "tax_rate": 0.14, "healthcare_cost": 650, "college_cost": 8500, "monarchy": false, "royal_titles": [], "laws": { "drinking_age": 18, "driving_age": 18, "gambling_legal": true, "prison_strictness": 1.45, "free_healthcare": false } },
+    { "id": "ae", "name": "United Arab Emirates", "currency": "AED", "symbol": "AED ", "fx_rate": 3.67, "salary_scale": 0.88, "cost_of_living": 0.74, "monthly_living_cost_usd": 1900, "child_cost_yearly_usd": 5600, "tax_rate": 0.0, "healthcare_cost": 950, "college_cost": 11000, "monarchy": true, "royal_titles": ["Sheikh/Sheikha", "Emir/Emira", "Crown Prince/Princess", "Ruler"], "laws": { "drinking_age": 21, "driving_age": 18, "gambling_legal": false, "prison_strictness": 1.4, "free_healthcare": false } },
+    { "id": "fr", "name": "France", "currency": "EUR", "symbol": "€", "fx_rate": 0.92, "salary_scale": 0.72, "cost_of_living": 0.74, "monthly_living_cost_usd": 1750, "child_cost_yearly_usd": 4500, "tax_rate": 0.32, "healthcare_cost": 180, "college_cost": 700, "monarchy": false, "royal_titles": [], "laws": { "drinking_age": 18, "driving_age": 18, "gambling_legal": true, "prison_strictness": 0.9, "free_healthcare": true } },
+    { "id": "kr", "name": "South Korea", "currency": "KRW", "symbol": "₩", "fx_rate": 1390.0, "salary_scale": 0.64, "cost_of_living": 0.66, "monthly_living_cost_usd": 1520, "child_cost_yearly_usd": 4900, "tax_rate": 0.24, "healthcare_cost": 320, "college_cost": 5500, "monarchy": false, "royal_titles": [], "laws": { "drinking_age": 19, "driving_age": 18, "gambling_legal": false, "prison_strictness": 1.25, "free_healthcare": true } },
+    { "id": "se", "name": "Sweden", "currency": "SEK", "symbol": "kr ", "fx_rate": 10.8, "salary_scale": 0.80, "cost_of_living": 0.75, "monthly_living_cost_usd": 1800, "child_cost_yearly_usd": 3100, "tax_rate": 0.37, "healthcare_cost": 120, "college_cost": 0, "monarchy": true, "royal_titles": ["Baron/Baroness", "Count/Countess", "Duke/Duchess", "Prince/Princess", "King/Queen"], "laws": { "drinking_age": 18, "driving_age": 18, "gambling_legal": true, "prison_strictness": 0.7, "free_healthcare": true } },
+    { "id": "es", "name": "Spain", "currency": "EUR", "symbol": "€", "fx_rate": 0.92, "salary_scale": 0.54, "cost_of_living": 0.58, "monthly_living_cost_usd": 1350, "child_cost_yearly_usd": 3600, "tax_rate": 0.28, "healthcare_cost": 150, "college_cost": 1500, "monarchy": true, "royal_titles": ["Marquess", "Duke/Duchess", "Infante/Infanta", "King/Queen"], "laws": { "drinking_age": 18, "driving_age": 18, "gambling_legal": true, "prison_strictness": 0.85, "free_healthcare": true } },
+    { "id": "br", "name": "Brazil", "currency": "BRL", "symbol": "R$", "fx_rate": 5.75, "salary_scale": 0.24, "cost_of_living": 0.36, "monthly_living_cost_usd": 680, "child_cost_yearly_usd": 1900, "tax_rate": 0.22, "healthcare_cost": 320, "college_cost": 2200, "monarchy": false, "royal_titles": [], "laws": { "drinking_age": 18, "driving_age": 18, "gambling_legal": false, "prison_strictness": 1.1, "free_healthcare": true } },
+    { "id": "mx", "name": "Mexico", "currency": "MXN", "symbol": "MX$", "fx_rate": 20.2, "salary_scale": 0.22, "cost_of_living": 0.35, "monthly_living_cost_usd": 640, "child_cost_yearly_usd": 1750, "tax_rate": 0.21, "healthcare_cost": 420, "college_cost": 1800, "monarchy": false, "royal_titles": [], "laws": { "drinking_age": 18, "driving_age": 18, "gambling_legal": true, "prison_strictness": 1.05, "free_healthcare": false } },
+    { "id": "in", "name": "India", "currency": "INR", "symbol": "₹", "fx_rate": 84.5, "salary_scale": 0.15, "cost_of_living": 0.22, "monthly_living_cost_usd": 420, "child_cost_yearly_usd": 1150, "tax_rate": 0.18, "healthcare_cost": 280, "college_cost": 1200, "monarchy": false, "royal_titles": [], "laws": { "drinking_age": 21, "driving_age": 18, "gambling_legal": false, "prison_strictness": 1.15, "free_healthcare": false } },
+    { "id": "ph", "name": "Philippines", "currency": "PHP", "symbol": "₱", "fx_rate": 58.5, "salary_scale": 0.13, "cost_of_living": 0.24, "monthly_living_cost_usd": 440, "child_cost_yearly_usd": 1100, "tax_rate": 0.17, "healthcare_cost": 300, "college_cost": 1300, "monarchy": false, "royal_titles": [], "laws": { "drinking_age": 18, "driving_age": 18, "gambling_legal": true, "prison_strictness": 1.2, "free_healthcare": false } },
+    { "id": "ng", "name": "Nigeria", "currency": "NGN", "symbol": "₦", "fx_rate": 1650.0, "salary_scale": 0.08, "cost_of_living": 0.18, "monthly_living_cost_usd": 270, "child_cost_yearly_usd": 720, "tax_rate": 0.15, "healthcare_cost": 220, "college_cost": 900, "monarchy": false, "royal_titles": [], "laws": { "drinking_age": 18, "driving_age": 18, "gambling_legal": true, "prison_strictness": 1.2, "free_healthcare": false } }
   ],
   "traits": [
     { "id": "lucky", "name": "Lucky Bastard", "effects": { "karma": 15, "happiness": 5 } },
@@ -394,8 +399,9 @@
     { "id": "break_up", "type": "break_up", "label": "Break Up", "cost": 0, "min_age": 14, "relationship_delta": -60, "target_roles": ["partner"], "effects": { "happiness": -8, "stress": 8 } },
     { "id": "divorce", "type": "divorce", "label": "File for Divorce", "cost": 3500, "min_age": 18, "relationship_delta": -80, "target_roles": ["spouse"], "effects": { "happiness": -12, "stress": 14 } },
     { "id": "have_child", "type": "have_child", "label": "Try for a Baby", "cost": 0, "min_age": 18, "relationship_delta": 10, "target_roles": ["partner", "spouse"], "effects": { "happiness": 10, "stress": 6 } },
+    { "id": "make_love", "type": "make_love", "label": "Make Love", "cost": 0, "min_age": 16, "relationship_delta": 12, "target_roles": ["partner", "spouse", "fling", "ex"], "effects": { "happiness": 11, "stress": -8, "energy": -5 } },
     { "id": "adopt", "type": "adopt", "label": "Adopt a Child", "cost": 8000, "min_age": 22, "relationship_delta": 12, "target_roles": ["partner", "spouse", "self"], "effects": { "happiness": 12, "karma": 14 } },
-    { "id": "disown", "type": "disown", "label": "Cut Ties / Disown", "cost": 0, "min_age": 16, "relationship_delta": -100, "target_roles": ["parent", "sibling", "child", "friend", "coworker"], "effects": { "happiness": -6, "karma": -8 } }
+    { "id": "disown", "type": "disown", "label": "Cut Ties / Disown", "cost": 0, "min_age": 16, "relationship_delta": -100, "target_roles": ["parent", "sibling", "child", "friend", "coworker", "fling"], "effects": { "happiness": -6, "karma": -8 } }
   ],
   "activities": [
     { "id": "gym", "name": "Hit the Gym", "category": "Mind & Body", "age_min": 12, "age_max": 95, "cost": 40, "effects": { "health": 6, "looks": 4, "energy": -6, "stress": -5, "happiness": 3 } },
@@ -420,20 +426,30 @@
     { "id": "house_party", "name": "Throw a Wild House Party", "category": "Social", "age_min": 16, "age_max": 65, "cost": 400, "effects": { "happiness": 12, "fame": 4, "karma": -3, "energy": -10 } },
     { "id": "dating_app", "name": "Swipe on Dating Apps", "category": "Social", "age_min": 18, "age_max": 85, "cost": 0, "effects": { "happiness": 3, "stress": 2 } },
     { "id": "social_post", "name": "Post Viral Content", "category": "Social Media", "age_min": 13, "age_max": 95, "cost": 0, "effects": { "fame": 4, "happiness": 3, "stress": 2 } },
-    { "id": "livestream", "name": "Host a 6-Hour Livestream", "category": "Social Media", "age_min": 14, "age_max": 85, "cost": 0, "effects": { "fame": 6, "money": 180, "energy": -8, "stress": 4 } },
-    { "id": "brand_deal", "name": "Pitch a Brand Sponsorship", "category": "Social Media", "age_min": 16, "age_max": 85, "cost": 0, "effects": { "money": 2500, "fame": 3, "karma": -2 } },
-    { "id": "casino_blackjack", "name": "Casino Blackjack ($500)", "category": "Gambling", "age_min": 18, "age_max": 110, "cost": 500, "effects": { "stress": 5, "happiness": 4 } },
-    { "id": "casino_highroller", "name": "High-Roller Roulette ($5,000)", "category": "Gambling", "age_min": 21, "age_max": 110, "cost": 5000, "effects": { "stress": 10, "happiness": 6 } },
+    { "id": "livestream", "name": "Host a 6-Hour Livestream", "category": "Social Media", "age_min": 14, "age_max": 85, "cost": 0, "effects": { "fame": 4, "money": 45, "energy": -8, "stress": 4 } },
+    { "id": "brand_deal", "name": "Pitch a Brand Sponsorship", "category": "Social Media", "age_min": 16, "age_max": 85, "cost": 0, "effects": { "money": 850, "fame": 3, "karma": -2 } },
+    { "id": "casino_blackjack", "name": "Casino Blackjack", "category": "Gambling", "age_min": 18, "age_max": 110, "cost": 500, "effects": { "stress": 5, "happiness": 4 } },
+    { "id": "casino_highroller", "name": "High-Roller Roulette", "category": "Gambling", "age_min": 21, "age_max": 110, "cost": 5000, "effects": { "stress": 10, "happiness": 6 } },
     { "id": "lottery_ticket", "name": "Buy Mega Lottery Ticket", "category": "Gambling", "age_min": 18, "age_max": 120, "cost": 25, "effects": { "happiness": 2 } },
-    { "id": "horse_racing", "name": "Bet on Horse Races ($250)", "category": "Gambling", "age_min": 18, "age_max": 110, "cost": 250, "effects": { "stress": 4, "happiness": 3 } },
+    { "id": "horse_racing", "name": "Bet on Horse Races", "category": "Gambling", "age_min": 18, "age_max": 110, "cost": 250, "effects": { "stress": 4, "happiness": 3 } },
     { "id": "volunteer", "name": "Volunteer at Soup Kitchen", "category": "Karma", "age_min": 10, "age_max": 100, "cost": 0, "effects": { "karma": 12, "happiness": 7, "energy": -5 } },
     { "id": "donate_blood", "name": "Donate Blood", "category": "Karma", "age_min": 17, "age_max": 75, "cost": 0, "effects": { "karma": 8, "health": -2, "happiness": 4 } },
-    { "id": "charity_donate", "name": "Donate $1,000 to Charity", "category": "Karma", "age_min": 18, "age_max": 120, "cost": 1000, "effects": { "karma": 15, "happiness": 8, "fame": 2 } },
+    { "id": "charity_donate", "name": "Donate to Charity", "category": "Karma", "age_min": 18, "age_max": 120, "cost": 1000, "effects": { "karma": 15, "happiness": 8, "fame": 2 } },
     { "id": "emigrate", "name": "Apply for Emigration", "category": "Lifestyle", "age_min": 18, "age_max": 85, "cost": 4000, "effects": { "happiness": 8, "stress": 10 } },
-    { "id": "side_hustle_gig", "name": "Grind Freelance Gigs", "category": "Finance", "age_min": 16, "age_max": 80, "cost": 0, "effects": { "money": 650, "energy": -10, "stress": 6 } },
+    { "id": "side_hustle_gig", "name": "Grind Freelance Gigs", "category": "Finance", "age_min": 16, "age_max": 80, "cost": 0, "effects": { "money": 240, "energy": -10, "stress": 7 } },
     { "id": "tutoring_session", "name": "Hire a Private Tutor", "category": "Mind & Body", "age_min": 6, "age_max": 35, "cost": 200, "effects": { "smarts": 9, "stress": 2 } },
     { "id": "organ_donor", "name": "Register as Organ Donor", "category": "Karma", "age_min": 18, "age_max": 90, "cost": 0, "effects": { "karma": 10, "happiness": 3 } },
-    { "id": "red_carpet", "name": "Crash a Red Carpet Gala", "category": "Social Media", "age_min": 18, "age_max": 85, "cost": 1200, "effects": { "fame": 10, "happiness": 8, "stress": 4 } }
+    { "id": "red_carpet", "name": "Crash a Red Carpet Gala", "category": "Social Media", "age_min": 18, "age_max": 85, "cost": 1200, "effects": { "fame": 10, "happiness": 8, "stress": 4 } },
+    { "id": "birth_control", "name": "Toggle Birth Control", "category": "Fertility", "age_min": 16, "age_max": 55, "cost": 45, "effects": { "stress": -3 } },
+    { "id": "fertility_ivf", "name": "IVF Fertility Clinic", "category": "Fertility", "age_min": 21, "age_max": 50, "cost": 11500, "effects": { "stress": 6 } },
+    { "id": "surrogacy", "name": "Commercial Surrogacy", "category": "Fertility", "age_min": 23, "age_max": 60, "cost": 38000, "effects": { "happiness": 10 } },
+    { "id": "vasectomy", "name": "Sterilization / Reversal", "category": "Fertility", "age_min": 21, "age_max": 75, "cost": 1200, "effects": { "health": -1 } },
+    { "id": "drivers_license", "name": "Take Driver's License Test", "category": "Licenses", "age_min": 16, "age_max": 85, "cost": 150, "effects": { "happiness": 6, "smarts": 2 } },
+    { "id": "boating_license", "name": "Boating License Exam", "category": "Licenses", "age_min": 18, "age_max": 85, "cost": 450, "effects": { "happiness": 6, "smarts": 3 } },
+    { "id": "pilot_license", "name": "Private Pilot's License", "category": "Licenses", "age_min": 18, "age_max": 75, "cost": 8500, "effects": { "happiness": 12, "smarts": 6, "fame": 3 } },
+    { "id": "voice_lessons", "name": "Voice & Vocal Coaching", "category": "Mind & Body", "age_min": 8, "age_max": 75, "cost": 140, "effects": { "happiness": 5, "fame": 2, "energy": -4 } },
+    { "id": "instrument_lessons", "name": "Music Instrument Lessons", "category": "Mind & Body", "age_min": 7, "age_max": 80, "cost": 160, "effects": { "smarts": 4, "happiness": 6, "stress": -4 } },
+    { "id": "heirloom_hunt", "name": "Search Attic for Heirlooms", "category": "Lifestyle", "age_min": 8, "age_max": 115, "cost": 0, "effects": { "happiness": 4 } }
   ],
   "events": [
     { "id": "ev_001", "age_min": 1, "age_max": 3, "weight": 3, "conditions": {}, "title": "Forbidden Floor Candy", "body": "You spotted a suspiciously fuzzy jellybean under the living room sofa while your parents aren't looking.", "choices": [ { "text": "Eat it immediately", "effects": { "health": -6, "happiness": 5, "log_text": "It was a three-year-old cough drop. You survived." }, "requirements": {}, "next_event": null }, { "text": "Shove it in the dog's bowl", "effects": { "karma": -4, "happiness": 2 }, "requirements": {}, "next_event": null }, { "text": "Hand it to Mom", "effects": { "karma": 4, "relationship": { "mother": 8 } }, "requirements": {}, "next_event": null } ] },
@@ -1018,5 +1034,44 @@
       "flavor_success": "Flashing cameras, roaring crowd, and your inbox is flooded with brand offers.",
       "flavor_drama": "Your high-school principal somehow left a stunned comment on the runway reel."
     }
+  ],
+  "political_offices": [
+    { "id": "school_board", "name": "School Board Director", "level": 1, "min_age": 22, "min_education": 3, "campaign_cost": 4500, "salary_usd": 28000, "term_years": 4 },
+    { "id": "mayor", "name": "City Mayor", "level": 2, "min_age": 26, "min_education": 5, "campaign_cost": 28000, "salary_usd": 92000, "term_years": 4 },
+    { "id": "governor", "name": "State / Regional Governor", "level": 3, "min_age": 30, "min_education": 5, "campaign_cost": 165000, "salary_usd": 175000, "term_years": 4 },
+    { "id": "president", "name": "President / Prime Minister", "level": 4, "min_age": 35, "min_education": 5, "campaign_cost": 850000, "salary_usd": 380000, "term_years": 4 }
+  ],
+  "businesses": [
+    { "id": "coffee_roastery", "name": "Artisan Coffee Roastery", "sector": "Food & Drink", "startup_cost": 35000, "base_revenue": 52000, "margin": 0.22, "volatility": 0.22, "max_staff": 25 },
+    { "id": "food_truck_fleet", "name": "Street Food Truck Fleet", "sector": "Food & Drink", "startup_cost": 65000, "base_revenue": 110000, "margin": 0.20, "volatility": 0.25, "max_staff": 40 },
+    { "id": "streetwear_brand", "name": "Independent Streetwear Label", "sector": "Fashion", "startup_cost": 95000, "base_revenue": 165000, "margin": 0.28, "volatility": 0.35, "max_staff": 60 },
+    { "id": "indie_game_studio", "name": "Indie Game Studio", "sector": "Tech", "startup_cost": 120000, "base_revenue": 210000, "margin": 0.32, "volatility": 0.48, "max_staff": 85 },
+    { "id": "robotics_lab", "name": "Automation & Robotics Corp", "sector": "Tech", "startup_cost": 450000, "base_revenue": 720000, "margin": 0.26, "volatility": 0.40, "max_staff": 250 },
+    { "id": "biotech_pharma", "name": "Biotech Therapeutics", "sector": "Pharma", "startup_cost": 1200000, "base_revenue": 1850000, "margin": 0.30, "volatility": 0.52, "max_staff": 500 }
+  ],
+  "heirlooms": [
+    { "id": "teddy_bear", "name": "Worn Childhood Teddy Bear", "rarity": "Common", "value": 45, "weight": 20 },
+    { "id": "old_diary", "name": "Great-Grandma's Secret Diary", "rarity": "Common", "value": 120, "weight": 18 },
+    { "id": "silver_locket", "name": "Engraved Silver Locket", "rarity": "Common", "value": 340, "weight": 16 },
+    { "id": "grandmas_vase", "name": "Porcelain Dynasty Vase", "rarity": "Uncommon", "value": 1450, "weight": 12 },
+    { "id": "antique_compass", "name": "Brass Maritime Compass", "rarity": "Uncommon", "value": 980, "weight": 12 },
+    { "id": "first_gen_console", "name": "Sealed 1985 Game Console", "rarity": "Rare", "value": 4800, "weight": 8 },
+    { "id": "rare_comic", "name": "Mint Issue #1 Superhero Comic", "rarity": "Rare", "value": 12500, "weight": 5 },
+    { "id": "roman_coin", "name": "Authentic Ancient Roman Aureus", "rarity": "Rare", "value": 9200, "weight": 6 },
+    { "id": "gold_pocket_watch", "name": "1898 Swiss Gold Pocket Watch", "rarity": "Rare", "value": 7400, "weight": 7 },
+    { "id": "signed_guitar", "name": "Signed Legend Acoustic Guitar", "rarity": "Epic", "value": 24000, "weight": 4 },
+    { "id": "vintage_rolex", "name": "Vintage Diver Chronometer", "rarity": "Epic", "value": 38000, "weight": 3 },
+    { "id": "samurai_crest", "name": "Edo-Era Samurai Family Crest", "rarity": "Epic", "value": 52000, "weight": 2 },
+    { "id": "diamond_tiara", "name": "Lost Aristocrat Diamond Tiara", "rarity": "Legendary", "value": 185000, "weight": 1 },
+    { "id": "holy_grail", "name": "The Actual Holy Grail", "rarity": "Mythic", "value": 1250000, "weight": 1 }
+  ],
+  "fame_actions": [
+    { "id": "talk_show", "name": "Late-Night Talk Show Guest", "min_fame": 20, "payout": 1800, "fame_gain": 7, "energy_cost": 6, "talent_bonus": "Acting" },
+    { "id": "magazine_cover", "name": "Glossy Magazine Photoshoot", "min_fame": 25, "payout": 4500, "fame_gain": 9, "energy_cost": 8, "talent_bonus": "Acting" },
+    { "id": "tv_commercial", "name": "National TV Commercial", "min_fame": 35, "payout": 14000, "fame_gain": 6, "energy_cost": 10, "talent_bonus": "Acting" },
+    { "id": "write_book", "name": "Write a Tell-All Memoir", "min_fame": 30, "payout": 22000, "fame_gain": 10, "energy_cost": 14, "talent_bonus": "Business" },
+    { "id": "drop_album", "name": "Record & Drop Studio Album", "min_fame": 15, "payout": 19500, "fame_gain": 12, "energy_cost": 16, "talent_bonus": "Music" },
+    { "id": "movie_audition", "name": "Lead Role Blockbuster Shoot", "min_fame": 40, "payout": 48000, "fame_gain": 14, "energy_cost": 18, "talent_bonus": "Acting" },
+    { "id": "pro_sports_camp", "name": "Pro Championship Sponsor Tour", "min_fame": 20, "payout": 28000, "fame_gain": 11, "energy_cost": 16, "talent_bonus": "Sports" }
   ]
 }

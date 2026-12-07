@@ -31,9 +31,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.data.model.BusinessDef
 import com.example.data.model.CareerDef
 import com.example.data.model.EducationDef
+import com.example.data.model.FameActionDef
 import com.example.data.model.GameState
+import com.example.data.model.PoliticalOfficeDef
 import com.example.data.model.ShitLifeData
 import com.example.engine.ConditionEvaluator
 import com.example.engine.LifeEngine
@@ -58,7 +61,13 @@ fun CareersAndEducationScreen(
     onApplyCareer: (CareerDef, Boolean) -> Unit,
     onWorkHarder: () -> Unit,
     onAskRaise: () -> Unit,
-    onQuitJob: (Boolean) -> Unit
+    onQuitJob: (Boolean) -> Unit,
+    onRoyalAction: (String) -> Unit,
+    onRunForOffice: (PoliticalOfficeDef) -> Unit,
+    onPoliticalAction: (String) -> Unit,
+    onStartBusiness: (BusinessDef) -> Unit,
+    onManageBusiness: (String) -> Unit,
+    onPerformFameAction: (FameActionDef) -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(if (state.age < 18) 0 else 1) }
     var selectedMajor by remember { mutableStateOf(data.meta.majors.firstOrNull() ?: "Computer Science") }
@@ -69,6 +78,12 @@ fun CareersAndEducationScreen(
         TabRow(selectedTabIndex = selectedTab) {
             Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Education") })
             Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Careers") })
+            Tab(
+                selected = selectedTab == 2,
+                onClick = { selectedTab = 2 },
+                text = { Text("Empire") },
+                modifier = Modifier.testTag("tab_empire")
+            )
         }
 
         if (selectedTab == 0) {
@@ -93,7 +108,7 @@ fun CareersAndEducationScreen(
                             )
                             if (state.studentLoan > 0) {
                                 Text(
-                                    text = "Student Loan Debt: ${LifeEngine.formatMoney(state.studentLoan, country.symbol)}",
+                                    text = "Student Loan Debt: ${LifeEngine.formatMoney(state.studentLoan, country)}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = HotCrimson,
                                     fontFamily = MonoFontFamily
@@ -176,7 +191,7 @@ fun CareersAndEducationScreen(
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(edu.name, style = MaterialTheme.typography.titleMedium)
                                     Text(
-                                        "${LifeEngine.formatMoney(tuition, country.symbol)}/yr",
+                                        "${LifeEngine.formatMoney(tuition, country)}/yr",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = CyberAmber,
                                         fontFamily = MonoFontFamily
@@ -204,7 +219,7 @@ fun CareersAndEducationScreen(
                     }
                 }
             }
-        } else {
+        } else if (selectedTab == 1) {
             val activeCareer = state.currentCareerId?.let { id -> data.careers.firstOrNull { it.id == id } }
             val categories = listOf("All") + data.careers.map { it.category }.distinct()
             val filtered = data.careers.filter { categoryFilter == "All" || it.category == categoryFilter }
@@ -224,7 +239,7 @@ fun CareersAndEducationScreen(
                                     color = AcidLime
                                 )
                                 Text(
-                                    "${activeCareer.name} • Rank ${state.careerRank + 1}/${activeCareer.promotionPath.size} • ${LifeEngine.formatMoney(state.salary, country.symbol)}/yr",
+                                    "${activeCareer.name} • Rank ${state.careerRank + 1}/${activeCareer.promotionPath.size} • ${LifeEngine.formatMoney(state.salary, country)}/yr",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = CyberAmber,
                                     fontFamily = MonoFontFamily
@@ -290,7 +305,7 @@ fun CareersAndEducationScreen(
                                     )
                                 }
                                 Text(
-                                    "${LifeEngine.formatMoney(startPay, country.symbol)}–${LifeEngine.formatMoney(topPay, country.symbol)}",
+                                    "${LifeEngine.formatMoney(startPay, country)}–${LifeEngine.formatMoney(topPay, country)}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MintEmerald,
                                     fontFamily = MonoFontFamily
@@ -323,6 +338,18 @@ fun CareersAndEducationScreen(
                     }
                 }
             }
+        } else {
+            SpecialEmpireTab(
+                data = data,
+                state = state,
+                country = country,
+                onRoyalAction = onRoyalAction,
+                onRunForOffice = onRunForOffice,
+                onPoliticalAction = onPoliticalAction,
+                onStartBusiness = onStartBusiness,
+                onManageBusiness = onManageBusiness,
+                onPerformFameAction = onPerformFameAction
+            )
         }
     }
 }

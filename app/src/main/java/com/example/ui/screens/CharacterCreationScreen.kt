@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -45,7 +46,11 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.CharacterDraft
 import com.example.data.model.ShitLifeData
+import com.example.engine.LifeEngine
 import com.example.ui.components.ShitLifeCard
+import com.example.ui.theme.AcidLime
+import com.example.ui.theme.CyberAmber
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -206,16 +211,60 @@ fun CharacterCreationScreen(
 
             Spacer(Modifier.height(12.dp))
 
-            // Country & Starting Wealth
+            // Country, Economy Preview, Royalty & Starting Wealth
+            val selectedCountry = data.countries.firstOrNull { it.id == draft.countryId } ?: data.countries.first()
             ShitLifeCard {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Birth Country", style = MaterialTheme.typography.titleMedium)
+                    Text("Birth Country (${data.countries.size} Nations)", style = MaterialTheme.typography.titleMedium)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         data.countries.forEach { c ->
                             FilterChip(
                                 selected = draft.countryId == c.id,
-                                onClick = { onUpdateDraft { it.copy(countryId = c.id) } },
+                                onClick = {
+                                    onUpdateDraft {
+                                        it.copy(
+                                            countryId = c.id,
+                                            startAsRoyal = if (c.monarchy) it.startAsRoyal else false
+                                        )
+                                    }
+                                },
                                 label = { Text("${c.name} (${c.symbol})") }
+                            )
+                        }
+                    }
+                    Text(
+                        text = "${selectedCountry.name} • ${selectedCountry.currency} (${selectedCountry.symbol}) • Tax ${(selectedCountry.taxRate * 100).roundToInt()}% • Living ~${LifeEngine.formatMoney(selectedCountry.monthlyLivingCostUsd, selectedCountry)}/mo",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CyberAmber
+                    )
+                    if (selectedCountry.monarchy) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Born Into Royalty (FREE)", style = MaterialTheme.typography.titleSmall, color = CyberAmber)
+                                Text(
+                                    "Start as ${selectedCountry.royalTitles.getOrElse((selectedCountry.royalTitles.size - 2).coerceAtLeast(0)) { "Royal" }} of ${selectedCountry.name}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = draft.startAsRoyal,
+                                onCheckedChange = { checked -> onUpdateDraft { it.copy(startAsRoyal = checked) } },
+                                modifier = Modifier.testTag("switch_born_royal")
+                            )
+                        }
+                    }
+                    Text("Special Talent (FREE God Mode)", style = MaterialTheme.typography.titleMedium, color = AcidLime)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        data.meta.specialTalents.forEach { talent ->
+                            FilterChip(
+                                selected = draft.specialTalent == talent,
+                                onClick = { onUpdateDraft { it.copy(specialTalent = talent) } },
+                                label = { Text(talent) }
                             )
                         }
                     }

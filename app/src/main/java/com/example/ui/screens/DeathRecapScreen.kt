@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChildCare
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -49,6 +50,8 @@ import com.example.ui.theme.MonoFontFamily
 fun DeathRecapScreen(
     data: ShitLifeData,
     state: GameState,
+    canTimeMachine: Boolean,
+    onTimeMachineRewind: () -> Unit,
     onContinueAsChild: (String) -> Unit,
     onStartNewLife: () -> Unit
 ) {
@@ -108,14 +111,32 @@ fun DeathRecapScreen(
         ShitLifeCard {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("LIFE EPITAPH & STATS", style = MaterialTheme.typography.titleMedium, color = AcidLime)
-                RecapStatLine("Final Net Worth", LifeEngine.formatMoney(state.calculateNetWorth(), country.symbol), CyberAmber)
-                RecapStatLine("Lifetime Earnings", LifeEngine.formatMoney(state.totalMoneyEarned, country.symbol))
+                RecapStatLine("Final Net Worth", LifeEngine.formatMoney(state.calculateNetWorth(), country), CyberAmber)
+                RecapStatLine("Lifetime Earnings", LifeEngine.formatMoney(state.totalMoneyEarned, country))
                 RecapStatLine("Generation", "Gen #${state.generation}")
-                RecapStatLine("Country", country.name)
+                RecapStatLine("Country", "${country.name} (${country.currency})")
                 RecapStatLine("Peak Fame / Karma", "${state.fame}% Fame • ${state.karma}% Karma")
                 RecapStatLine("Crimes Committed", "${state.totalCrimesCommitted}")
                 RecapStatLine("Achievements", "${state.unlockedAchievements.size} / ${data.achievements.size}")
                 RecapStatLine("Bucket List", "${state.completedBucketList.size} / ${data.meta.bucketList.size}")
+            }
+        }
+
+        if (canTimeMachine) {
+            Button(
+                onClick = onTimeMachineRewind,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .testTag("undo_death_time_machine_button"),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = CyberAmber,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            ) {
+                Icon(Icons.Default.History, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("TIME MACHINE: UNDO DEATH (-1 YR) • FREE", style = MaterialTheme.typography.titleSmall)
             }
         }
 

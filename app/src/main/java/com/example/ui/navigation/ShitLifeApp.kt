@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalance
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Settings
@@ -57,10 +59,14 @@ import com.example.ui.screens.CareersAndEducationScreen
 import com.example.ui.screens.CharacterCreationScreen
 import com.example.ui.screens.DeathRecapScreen
 import com.example.ui.screens.FinanceScreen
+import com.example.ui.screens.GodModeDialog
+import com.example.ui.screens.HookupMatchDialog
 import com.example.ui.screens.MainLifeScreen
+import com.example.ui.screens.MakeLoveDialog
 import com.example.ui.screens.RelationshipsScreen
 import com.example.ui.screens.SettingsAndMetaScreen
 import com.example.ui.theme.AcidLime
+import com.example.ui.theme.CyberAmber
 import com.example.ui.theme.ShitLifeTheme
 
 object ShitLifeRoutes {
@@ -163,6 +169,8 @@ fun ShitLifeApp(viewModel: ShitLifeViewModel) {
                 DeathRecapScreen(
                     data = data,
                     state = uiState.gameState!!,
+                    canTimeMachine = uiState.canTimeMachine,
+                    onTimeMachineRewind = viewModel::timeMachineRewind,
                     onContinueAsChild = viewModel::continueAsChild,
                     onStartNewLife = viewModel::resetToCharacterCreation
                 )
@@ -203,6 +211,28 @@ fun ShitLifeApp(viewModel: ShitLifeViewModel) {
                                 }
                             },
                             actions = {
+                                if (uiState.canTimeMachine) {
+                                    IconButton(
+                                        onClick = viewModel::timeMachineRewind,
+                                        modifier = Modifier.testTag("time_machine_button")
+                                    ) {
+                                        Icon(
+                                            Icons.Default.History,
+                                            contentDescription = "Free Time Machine (-1 Year)",
+                                            tint = CyberAmber
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { viewModel.setShowGodModeDialog(true) },
+                                    modifier = Modifier.testTag("god_mode_button")
+                                ) {
+                                    Icon(
+                                        Icons.Default.AutoFixHigh,
+                                        contentDescription = "Free God Mode",
+                                        tint = AcidLime
+                                    )
+                                }
                                 IconButton(
                                     onClick = { navigateTo(ShitLifeRoutes.FINANCE) },
                                     modifier = Modifier.testTag("nav_finance_button")
@@ -274,7 +304,13 @@ fun ShitLifeApp(viewModel: ShitLifeViewModel) {
                                     onApplyCareer = viewModel::applyForCareer,
                                     onWorkHarder = viewModel::workHarder,
                                     onAskRaise = viewModel::askForRaise,
-                                    onQuitJob = viewModel::quitJob
+                                    onQuitJob = viewModel::quitJob,
+                                    onRoyalAction = viewModel::royalAction,
+                                    onRunForOffice = viewModel::runForOffice,
+                                    onPoliticalAction = viewModel::politicalAction,
+                                    onStartBusiness = viewModel::startBusiness,
+                                    onManageBusiness = viewModel::manageBusiness,
+                                    onPerformFameAction = viewModel::performFameAction
                                 )
                             }
                             composable(ShitLifeRoutes.RELATIONSHIPS) {
@@ -282,7 +318,9 @@ fun ShitLifeApp(viewModel: ShitLifeViewModel) {
                                     data = data,
                                     state = gameState,
                                     onInteract = viewModel::interactWithNpc,
-                                    onMeetNew = viewModel::meetSomeoneNew
+                                    onMeetNew = viewModel::meetSomeoneNew,
+                                    onMakeLove = viewModel::openMakeLoveDialog,
+                                    onOpenHookup = viewModel::openHookupSearch
                                 )
                             }
                             composable(ShitLifeRoutes.ACTIVITIES) {
@@ -305,7 +343,8 @@ fun ShitLifeApp(viewModel: ShitLifeViewModel) {
                                     onToggleProtection = viewModel::toggleProtectionDefault,
                                     onToggleSpicyAccount = viewModel::toggleSpicyAccount,
                                     onPostSpicyContent = viewModel::postSpicyContent,
-                                    onPerformAfterDark = viewModel::performAfterDarkAction
+                                    onPerformAfterDark = viewModel::performAfterDarkAction,
+                                    onOpenHookup = viewModel::openHookupSearch
                                 )
                             }
                             composable(ShitLifeRoutes.ASSETS) {
@@ -314,6 +353,7 @@ fun ShitLifeApp(viewModel: ShitLifeViewModel) {
                                     state = gameState,
                                     onBuyAsset = viewModel::buyAsset,
                                     onManageAsset = viewModel::manageAsset,
+                                    onLandlordAction = viewModel::landlordAction,
                                     onRentHome = viewModel::rentHome,
                                     onBuyItem = viewModel::buyItem,
                                     onAdoptPet = { viewModel.adoptPet(it) },
@@ -358,6 +398,42 @@ fun ShitLifeApp(viewModel: ShitLifeViewModel) {
                                 queueRemaining = uiState.pendingEvents.size,
                                 state = gameState,
                                 onChoiceSelected = viewModel::resolveCurrentEvent
+                            )
+                        }
+
+                        // Free God Mode Dialog
+                        if (uiState.showGodModeDialog) {
+                            GodModeDialog(
+                                data = data,
+                                state = gameState,
+                                onDismiss = { viewModel.setShowGodModeDialog(false) },
+                                onApplySelf = viewModel::godEditSelf,
+                                onApplyNpc = viewModel::godEditNpc
+                            )
+                        }
+
+                        // Make Love (Protected / Unprotected Impregnate) Dialog
+                        val loveTarget = uiState.makeLoveTargetNpcId?.let { id ->
+                            gameState.relationships.firstOrNull { it.id == id && it.isAlive }
+                        }
+                        if (loveTarget != null) {
+                            MakeLoveDialog(
+                                npc = loveTarget,
+                                state = gameState,
+                                onDismiss = viewModel::dismissMakeLoveDialog,
+                                onConfirm = { useProtection -> viewModel.confirmMakeLove(loveTarget.id, useProtection) }
+                            )
+                        }
+
+                        // Hookup Finder Dialog
+                        val hookupCandidate = uiState.pendingHookup
+                        if (hookupCandidate != null) {
+                            HookupMatchDialog(
+                                candidate = hookupCandidate,
+                                state = gameState,
+                                onDismiss = viewModel::dismissHookup,
+                                onNextMatch = viewModel::openHookupSearch,
+                                onConfirm = viewModel::resolveHookup
                             )
                         }
                     }
